@@ -199,8 +199,23 @@ export function auditModReferences(txtEntries, pngPaths, basePaths = null) {
   const folderLower = new Map([...folders].map(k => [k.toLowerCase(), k]));
   const refs = { uniform: new Map(), uniform_profile: new Map(), uniform_game: new Map(), uniform_ranks: new Map() };
 
+  const rifles = new Map();
+  const coveredRifles = [];
   for (const entry of txtEntries || []) {
     const text = entry.text.replace(/\/\/[^\r\n]*/g, '').replace(/<comment>[\s\S]*?<\/comment>/gi, '');
+    // Only infer weapon use when the whole file names one uniform.
+    const codes = new Set([...text.matchAll(/<uniform>([^<\r\n]+)<\/uniform>/gi)].map(m=>m[1].trim()));
+    const types = new Set();
+    for (const block of text.matchAll(/<weapon>([\s\S]*?)<\/weapon>/gi)) {
+      for (const m of block[1].matchAll(/<type>\s*(WEAPON_RIFLE(?:_[A-Z0-9_]+)?)\s*<\/type>/gi))
+        types.add(m[1]);
+    }
+    for (const code of codes) {
+      if (!rifles.has(code)) rifles.set(code,new Set());
+      const wanted = rifles.get(code);
+      if (codes.size !== 1 || !types.size) wanted.add('WEAPON_RIFLE');
+      else for (const t of types) wanted.add(t);
+    }
     for (const tag of Object.keys(refs)) {
       const re = new RegExp(`<${tag}>([^<\\r\\n]+)</${tag}>`, 'gi');
       let m;
@@ -242,7 +257,15 @@ export function auditModReferences(txtEntries, pngPaths, basePaths = null) {
     const hasRifle = has(`uniform_game_${code}_WEAPON_RIFLE.png`);
     if (!hasProf) issues.push({ level: 'error', code: 'MISSING_PROFILE', msg: `${expectedFolder}/ 缺少 uniform_profile_${code}.png` });
     if (!hasNone) issues.push({ level: 'warn', code: 'MISSING_NONE', msg: `${expectedFolder}/ 缺少 uniform_game_${code}_WEAPON_NONE.png` });
-    if (!hasRifle) issues.push({ level: 'warn', code: 'MISSING_RIFLE', msg: `${expectedFolder}/ 缺少 uniform_game_${code}_WEAPON_RIFLE.png` });
+    if (!hasRifle) {
+      const missing = [];
+      for (const type of rifles.get(code) || ['WEAPON_RIFLE']) {
+        if (has(`uniform_game_${code}_${type}.png`)) coveredRifles.push({code,type});
+        else missing.push(type);
+      }
+      if (missing.length) issues.push({level:'warn', code:'MISSING_RIFLE',
+        msg: `${expectedFolder}/ 缺通用步枪表，待核对 / Check ${missing.join(', ')}`});
+    }
   }
 
   // Check root legacy refs (<uniform_profile>, <uniform_game>, <uniform_ranks>)
@@ -284,6 +307,7 @@ export function auditModReferences(txtEntries, pngPaths, basePaths = null) {
   }
   return {
     fallback: [...fallback],
+    coveredRifles,
     txtCount: (txtEntries || []).length,
     referencedUniforms: refs.uniform.size,
     issues,

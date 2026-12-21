@@ -1,4 +1,4 @@
-# FF-Uniform-Studio (v0.3.1)
+# FF-Uniform-Studio (v0.4.0)
 
 开源、零依赖、跨平台（手机平板浏览器 + PC + Node.js CLI）的 **Firefight（交战）通用步兵贴图工坊、侧视装配器与 Mod 体检工具**。
 
@@ -9,7 +9,19 @@ Open-source, zero-dependency, dual-mode (Browser + Node CLI) universal infantry 
 
 ---
 
-## v0.3.1 使用指南
+## v0.4.0 从空手表到三套制服
+
+1. 在「本地底模库」选本机已有使用权限的 `Images/Uniforms` 目录。平板无法选目录时，可以多选一套或多套标准命名的 PNG。仅处理本地图片，无需上传安装包。没有素材时，可以用内置 CC0 示例和[六套配色清单](./examples/field.ffrecipe)。
+2. 搜索代号，展开卡片里的「文件」核对主侧视条，点「载入」。有 `WEAPON_NONE` 时先显示空手表。这是穿好衣服的 2D 动作图，支持重新分区和换色。只有空手图时只输出空手图，持物动作和侧视图需要另备。重复的武器表需要先选定其一。
+3. 直接点俯视动作表的一格，打开分区画笔。选择上衣、裤子等区域，使用画笔、同区填充或近色填充。可锁定一类分区，橡皮恢复自动判定，支持撤销和双指缩放。切换武器保留修正，清空撤销历史。更换底模前先保存。
+4. 在「读取配方」打开示例清单。选择苔绿、松林、芦苇，每套点一次「暂存到多兵种合集」。亦可在迷彩预设中选色并手动修改代号。同代号会更新队列快照。点队列小图放大对比，最终导出合集。
+5. 在「导出清单与附图」检查路径。匹配代号的单格、车内条默认原样附带，可取消。备选主条、其他图和旧表默认排除。勾选后可能带出来自第三方的未修改文件，请核对分享范围。改代号只会同步改标准文件名前缀，编制引用需手动更新。
+6. 「存本机草稿」把当前工作素材、配色和修正存到浏览器的一个草稿位，覆盖上次保存，不含队列或目录索引。自动保存默认关闭，换项目后关闭。恢复需使用同一浏览器和站点。隐私模式、本机文件页及内嵌浏览器可能限制存储或下载。
+7. 分享 `.ffrecipe` 时，队友先加载同一底模，再读取配方。自定义纹理、帽饰和修正数据需另备。每张修过的俯视表单独「导出修正」，在相同模式、武器和尺寸的表上「载入修正」。配方不含图片，修正文件包含具有位置的分区数据。读取配方只套用参数，不会替换当前底模或从路径下载文件。
+
+**English** — Load a local Uniforms folder or multiple PNGs. Choose a uniform, click a top-down cell to correct zones and try the six field presets. Drafts store the current project in the browser. Share settings via `.ffrecipe` and export corrections separately for each sheet. Check the output manifest before distributing unchanged extras. Game and community artwork retain their original terms.
+
+## v0.4.0 使用指南
 
 **Import one uniform at a time.** The default ZIP is an overlay for an existing `Mod/` folder. Optional squad TXT files are drafts. Check equipment registration and weapon IDs in your target game.
 
@@ -28,7 +40,7 @@ Open-source, zero-dependency, dual-mode (Browser + Node CLI) universal infantry 
   - **模式 A（传统扁平底模 `flat`）**：导入任意标准 `384×320` 扁平步兵表与可选 `1024×110` 侧视图，内置**底模自适应明度归一化（防深色二战底模改浅色迷彩出黑斑）**、仰卧帧肤色保护、全 5 行自适应头盔识别、武器像素差分换装。
   - **模式 B（Blender 无损直通 `masked`）**：直接读取 `base_gray.png` + `mask_id.png` + 独立帽饰层 + 独立武器层 + 同源 `profile_gray.png` / `profile_mask.png`，支持**上衣/裤子分色（`#0080FF`）**，支持制作 `1× / 2× / 4×` 素材。详见 [docs/BLENDER_SPEC.md](./docs/BLENDER_SPEC.md)。
 - **3 模式通用迷彩引擎 + 按武器独立配色**：
-  1. 9 种预设 + 5 色自由调色板（斑点 / 数码 / 条纹 / 纯色）；
+  1. 15 种预设 + 5 色自由调色板（斑点 / 数码 / 条纹 / 纯色）；
   2. 直接上传任意**无缝迷彩 PNG 纹理**按士兵质心锚定铺设；
   3. 上传侧视立绘**自动提取迷彩与肤色色板**；
   4. 支持自定义任意武器名（如 `RIFLE_CUSTOM`、`RPG_AT4`），**每把武器独立记忆配色**（例如同时导出橄榄绿护木 + 哑光黑枪身 + 红木托 + 军绿发射筒），一键打包 ZIP。

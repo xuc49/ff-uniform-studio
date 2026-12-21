@@ -1,0 +1,10 @@
+{
+  "units": [
+    { "code": "field_moss", "camo": "field_moss" },
+    { "code": "field_spruce", "camo": "field_spruce" },
+    { "code": "field_reed", "camo": "field_reed" },
+    { "code": "field_clay", "camo": "field_clay" },
+    { "code": "field_slate", "camo": "field_slate" },
+    { "code": "field_rime", "camo": "field_rime" }
+  ]
+}

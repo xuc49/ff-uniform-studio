@@ -114,6 +114,42 @@ export const CAMO_PRESETS = {
     boots: '#282a2e',
     skin: '#be8e72',
   },
+  field_moss: {
+    nameZh: '野外 · 苔绿', nameEn: 'Field · Moss',
+    pattern: 'solid', scale: 2.2, seed: 41,
+    colors: ['#657657', '#4c5d46'],
+    skin: '#a87452', helmetBoost: 1.06, helmetColor: '#48533a', boots: '#29281e', webbing: '#514833',
+  },
+  field_spruce: {
+    nameZh: '野外 · 松林', nameEn: 'Field · Spruce',
+    pattern: 'dapple', scale: 3.1, seed: 105,
+    colors: ['#8d9162', '#465737', '#67693e', '#453729', '#222c28'],
+    skin: '#a87452', helmetBoost: 1.06, boots: '#251f1e', webbing: '#68553c',
+  },
+  field_reed: {
+    nameZh: '野外 · 芦苇', nameEn: 'Field · Reed',
+    pattern: 'stripe', scale: 3.5, seed: 37,
+    colors: ['#978852', '#525b39', '#797244', '#493b2d', '#292e23'],
+    skin: '#a87452', helmetBoost: 1.06, helmetColor: '#696c40', pantsColor: '#555936', boots: '#292619', webbing: '#443923',
+  },
+  field_clay: {
+    nameZh: '野外 · 陶沙', nameEn: 'Field · Clay',
+    pattern: 'dapple', scale: 3.8, seed: 276,
+    colors: ['#c1a478', '#9d7955', '#cdb991', '#816343', '#a58f67'],
+    skin: '#a87452', helmetBoost: 1.06, helmetColor: '#b3976b', pantsColor: '#947753', boots: '#534435', webbing: '#7c634b',
+  },
+  field_slate: {
+    nameZh: '野外 · 石板', nameEn: 'Field · Slate',
+    pattern: 'digital', scale: 2.4, seed: 190,
+    colors: ['#788388', '#3f5055', '#577073', '#26333c', '#9b9d93'],
+    skin: '#a87452', helmetBoost: 1.06, helmetColor: '#46535d', pantsColor: '#3d474f', boots: '#1b2327', webbing: '#2c3e40',
+  },
+  field_rime: {
+    nameZh: '野外 · 雾凇', nameEn: 'Field · Frost',
+    pattern: 'digital', scale: 3.2, seed: 83,
+    colors: ['#a4b1bb', '#d2d6d0', '#bcc5c6', '#76858a', '#515960'],
+    skin: '#a87452', helmetBoost: 1.06, helmetColor: '#aeb9bc', pantsColor: '#626e72', boots: '#2e363b', webbing: '#525c60',
+  },
 };
 
 export const SKIN_PRESETS = {

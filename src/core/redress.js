@@ -58,6 +58,15 @@ export const MASK_ID_COLORS = {
 };
 
 const MASK_ENTRIES = Object.entries(MASK_ID_COLORS);
+export const ZONES = ['', ...Object.keys(MASK_ID_COLORS)];
+const ZONE_IDS = new Map(ZONES.map((name, i) => [name, i]));
+
+// A zero in the edit plane restores automatic classification. Neither layer
+// mutates the source image or the artist's underlying ID mask.
+function correctedZone(cfg, pixel, automatic) {
+  if (cfg.zoneMap) cfg.zoneMap[pixel] = ZONE_IDS.get(automatic) || 0;
+  return ZONES[cfg.edits?.[pixel]] || automatic;
+}
 
 export function classifyMaskIdPixel(r, g, b, a) {
   if (a < 8) return 'empty';
@@ -239,7 +248,7 @@ function detectFlatHeadAnchor(refImg, r, c, cellW, cellH, cx, cy, scaleFactor) {
 /**
  * Shared overlay compositor for optional headgear / weapon layers (Mode A & Mode B)
  */
-function compositeMaskedOverlay({ overlay, dest, w, h, cols, rows, cents, camoSample, palette, defaultZone = 'weapon_metal', medLum = 0.50 }) {
+function compositeMaskedOverlay({ cfg, overlay, dest, w, h, cols, rows, cents, camoSample, palette, defaultZone = 'weapon_metal', medLum = 0.50 }) {
   if (!overlay || !overlay.grayImg) return;
   const cellW = Math.floor(w / cols);
   const cellH = Math.floor(h / rows);
@@ -258,6 +267,7 @@ function compositeMaskedOverlay({ overlay, dest, w, h, cols, rows, cents, camoSa
           if (maskImg && maskImg.data[idx + 3] >= 8) {
             zone = classifyMaskIdPixel(maskImg.data[idx], maskImg.data[idx + 1], maskImg.data[idx + 2], maskImg.data[idx + 3]);
           }
+          zone = correctedZone(cfg, idx / 4, zone);
           const [nr, ng, nb] = shadeZone({
             zone,
             lum,
@@ -457,6 +467,7 @@ export function redressFlat({ targetImg, noneImg, isUnarmed = false, helmetMask 
               zone = 'pants';
             }
           }
+          if (!headgearLayer?.grayImg?.data[idx + 3]) zone = correctedZone(cfg, idx / 4, zone);
           const lum = luminance(R, G, B);
           const [nr, ng, nb] = shadeZone({
             zone,
@@ -480,7 +491,7 @@ export function redressFlat({ targetImg, noneImg, isUnarmed = false, helmetMask 
   }
   if (headgearLayer && headgearLayer.grayImg) {
     compositeMaskedOverlay({
-      overlay: headgearLayer,
+      cfg, overlay: headgearLayer,
       dest: out,
       w,
       h,
@@ -558,6 +569,9 @@ export function redressMasked({ baseGray, maskId, headgearLayer = null, weaponLa
               zone = classifyMaskIdPixel(idImg.data[idx], idImg.data[idx + 1], idImg.data[idx + 2], idImg.data[idx + 3]);
             }
 
+            // Only paint the foremost layer at a pixel.
+            const covers = !isOverlay && (weaponLayer?.grayImg?.data[idx + 3] || headgearLayer?.grayImg?.data[idx + 3]);
+            if (!covers) zone = correctedZone(cfg, idx / 4, zone);
             const [nr, ng, nb] = shadeZone({
               zone,
               lum,
@@ -594,7 +608,7 @@ export function redressMasked({ baseGray, maskId, headgearLayer = null, weaponLa
 
   if (headgearLayer && headgearLayer.grayImg) {
     compositeMaskedOverlay({
-      overlay: headgearLayer,
+      cfg, overlay: headgearLayer,
       dest: out,
       w,
       h,

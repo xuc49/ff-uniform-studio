@@ -1,6 +1,6 @@
 {
   "name": "ff-uniform-studio",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Open-source universal infantry sprite studio, packer, and auditor for Firefight (交战) mods. Supports both flat legacy templates and Blender grayscale + mask_id lossless pipelines.",
   "type": "module",
   "license": "MIT",

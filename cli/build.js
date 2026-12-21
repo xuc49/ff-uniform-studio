@@ -106,7 +106,7 @@ for (const unit of manifest.units || []) {
   const webbing = unit.webbing || camo.webbing || '#6e6040';
   const boots = unit.boots || camo.boots || '#242528';
   const patch = unit.patch || '#cc3333';
-  const pantsColor = unit.pantsColor || null;
+  const pantsColor = unit.pantsColor ?? camo.pantsColor ?? null;
   const headgearLayer = unit.headgearGray
     ? {
         grayImg: readPng(resolvePath(unit.headgearGray)),

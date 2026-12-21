@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FF-Uniform-Studio — 交战步兵一键换装工具</title>
+  <title>FF-Uniform-Studio v0.4.0 — 交战步兵一键换装工具</title>
   <link rel="stylesheet" href="./src/web/style.css" />
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <span class="badge">MIT v0.3.1</span>
+      <span class="badge">MIT v0.4.0</span>
       <h1>FF-Uniform-Studio</h1>
       <span class="subtitle" data-i18n="subtitle">交战 (Firefight) 步兵一键换装与贴图生成工具</span>
     </div>
@@ -30,6 +30,19 @@
 
   <!-- TAB 1: TOP-DOWN + SYNCED PROFILE STUDIO -->
   <main id="panel-studio" class="panel active">
+    <details class="card library" id="library">
+      <summary><b data-i18n="library">本地底模库 · 原版 / 社区制服</b> <span id="libCount" class="muted"></span></summary>
+      <p class="hint" data-i18n="libraryHint">选取本机的 Images/Uniforms 目录，或多选已有权限的 PNG。带 WEAPON_NONE 的空手图可直接用来演示换装。选中后替换工坊当前素材，原文件保持不变。</p>
+      <div class="export-bar">
+        <label class="btn btn-primary"><span data-i18n="chooseFolder">选择制服目录</span><input type="file" hidden multiple webkitdirectory directory id="inUniformDir"></label>
+        <label class="btn btn-ghost">多选 PNG / Files<input type="file" hidden multiple accept="image/png" id="libFiles"></label>
+        <input type="search" id="libQuery" placeholder="搜索代号 / Search" aria-label="Search">
+        <button class="btn btn-ghost" id="libPrev" aria-label="Previous">←</button>
+        <button class="btn btn-ghost" id="libNext" aria-label="Next">→</button>
+        <button class="btn btn-ghost" id="libCancel" data-i18n="unload">取消并清空列表</button>
+      </div>
+      <div id="libCards"></div>
+    </details>
     <div class="studio-grid">
       <section class="controls card">
         <!-- STEP 1 -->
@@ -97,7 +110,7 @@
               </div>
               <label class="field" style="margin-top:8px">
                 <span><span data-i18n="flatContrast">深色旧图阴影柔化</span>: <b id="lblFlatContrast">0.72</b></span>
-                <input id="flatContrast" type="range" min="0.40" max="1.05" step="0.02" value="0.72" />
+                <input id="flatContrast" type="range" min="0.40" max="1.05" step="0.01" value="0.72" />
               </label>
             </div>
           </div>
@@ -105,6 +118,21 @@
 
         <hr />
 
+        <div class="work-tools">
+          <div class="export-bar">
+            <button class="btn btn-sm btn-ghost" id="saveDraft" data-i18n="saveDraft">存本机草稿</button>
+            <button class="btn btn-sm btn-ghost" id="restoreDraft" data-i18n="restoreDraft">恢复草稿</button>
+            <button class="btn btn-sm btn-ghost" id="deleteDraft" data-i18n="deleteDraft">删除草稿</button>
+          </div>
+          <label class="check-inline"><input type="checkbox" id="autoDraft"> <span data-i18n="autoDraft">本机自动保存当前兵种（含导入图，不含队列，换项目后关闭）</span></label>
+          <div id="draftStatus" class="muted" role="status"></div>
+          <div class="export-bar">
+            <button class="btn btn-sm btn-ghost" id="saveRecipe" data-i18n="saveRecipe">保存配方</button>
+            <label class="btn btn-sm btn-ghost"><span data-i18n="readRecipe">读取配方</span><input hidden type="file" id="readRecipe" accept=".json,.ffrecipe"></label>
+            <select id="pickRecipe" aria-label="Select recipe" hidden></select>
+          </div>
+          <div id="recipeStatus" class="muted" role="status"></div>
+        </div>
         <!-- STEP 2 -->
         <div class="section-head">
           <h2 data-i18n="step2Title">第二步：选迷彩与衣服配色</h2>
@@ -232,12 +260,17 @@
           </select>
         </label>
         <p class="hint" id="layoutHint"></p>
+        <details id="packageReview" class="adv-drawer">
+          <summary><span data-i18n="review">导出清单与附图</span> · <span id="packageCount"></span></summary>
+          <div id="packageList"></div>
+        </details>
+        <div id="extraNotice" class="hint"></div>
         <button id="btnExportZip" class="btn btn-accent btn-block" data-i18n="exportZip">📦 导出 ZIP</button>
 
         <div class="export-bar" style="margin-top:8px">
           <button id="btnExportCurrent" class="btn btn-sm btn-ghost" data-i18n="exportCur">仅下载当前单张 PNG</button>
           <button id="btnAddQueue" class="btn btn-sm btn-ghost" data-i18n="addQueue">➕ 暂存到多兵种合集</button>
-          <button id="btnCopyJson" class="btn btn-sm btn-ghost" data-i18n="copyJson">复制精简配方 JSON</button>
+          <button id="btnCopyJson" class="btn btn-sm btn-ghost" data-i18n="copyJson">复制配方 JSON</button>
         </div>
 
         <div id="queueBox" class="queue-box hidden">
@@ -284,6 +317,33 @@
           </div>
         </div>
 
+        <details class="adv-drawer" id="editor">
+          <summary data-i18n="editor">俯视分区画笔 · 点下方动作表可选帧</summary>
+          <div class="editor-layout">
+            <div>
+              <div id="pixelStage"><canvas id="pixelCanvas"></canvas></div>
+              <div class="editorRow">
+                <button class="btn btn-ghost" id="pixelPrev" aria-label="Previous frame">←</button>
+                <input type="range" min="0" max="29" value="25" id="pixelFrame" aria-label="Frame">
+                <button class="btn btn-ghost" id="pixelNext" aria-label="Next frame">→</button>
+              </div>
+              <div id="frameInfo" class="muted"></div>
+              <label class="editorRow">缩放 <input type="range" min="1" max="6" step="0.1" value="1" id="pixelZoom"></label>
+            </div>
+            <div class="editor-tools">
+              <select id="pixelView" aria-label="Display"><option value="mix">叠加 / Overlay</option><option value="zones">分区 / Zones</option><option value="result">成品 / Result</option></select>
+              <select id="pixelTool" aria-label="Tool"><option value="pen">画笔 / Brush</option><option value="erase">恢复自动 / Erase</option><option value="bucket">同区填充 / Fill</option><option value="wand">近色填充 / Wand</option></select>
+              <label class="editorRow"><span id="zoneChip"></span><select id="zoneChoice" aria-label="Zone"></select></label>
+              <select id="zoneLock" aria-label="Locked zone"></select>
+              <label class="editorRow">笔径 <select id="brushSize"><option value="0">1 px</option><option value="1">3 px</option><option value="2">5 px</option><option value="4">9 px</option></select></label>
+              <label class="editorRow">色差 <input type="range" id="magicTolerance" min="0" max="100" value="20"></label>
+              <label><input id="onion" type="checkbox">前一帧 / Onion skin</label>
+              <div class="export-bar"><button class="btn btn-ghost" id="pixelUndo">↶ 撤销</button><button class="btn btn-ghost" id="pixelRedo">↷ 重做</button><button class="btn btn-ghost" id="compare">按住看底模</button></div>
+              <div class="export-bar"><button class="btn btn-sm btn-ghost" id="saveEdits">导出修正</button><label class="btn btn-sm btn-ghost">载入修正<input hidden type="file" accept=".json" id="loadEdits"></label></div>
+            </div>
+          </div>
+          <p class="hint" data-i18n="paintHint">修正只应用到当前武器表，松手后更新成品。双指缩放及平移。修正文件会替换该表的手工分区。</p>
+        </details>
         <div class="anim-strip" id="animStrip">
           <div class="anim-cell"><canvas id="anim0"></canvas><span data-i18n="row0">阵亡倒地</span></div>
           <div class="anim-cell"><canvas id="anim1"></canvas><span data-i18n="row1">负伤/投降</span></div>

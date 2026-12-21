@@ -84,6 +84,11 @@ export function bindAudit() {
         row.textContent = `[${issue.level}] ${issue.msg}`;
         info.append(row);
       }
+      if (ref.coveredRifles.length) {
+        const note = document.createElement('p');
+        note.textContent = '已有型号专图 / Specific sheets · ' + ref.coveredRifles.map(r=>r.code+'/'+r.type).join(', ');
+        info.append(note);
+      }
       refs.append(info);
     }
     if (!reports.length) return;

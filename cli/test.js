@@ -255,3 +255,4 @@ console.log(`  Profile Posture-Aware 16-Slot (1x/2x HD) + Magic-Wand BG + Split:
 console.log(`  Squad draft + ZIP (${(zipBytes.length / 1024).toFixed(1)}KB) + Cross-Ref Auditor: OK (Errors: ${audit.errors})`);
 
 await import('./regression.js');
+await import('./studio-test.js');

@@ -1,10 +1,16 @@
 // FF-Uniform-Studio Interactive Web Application (Zero-dependency ES Module)
+import { bindEditor } from './editor.js';
+import { bindLibrary } from './library.js';
+import { bindDraft } from './draft.js';
+import { inspectGroup, selectLayers } from '../core/library.js';
+import { outputPlan, review } from './review.js';
+import { readUnits } from '../core/recipe.js';
 import { CAMO_PRESETS, extractPaletteFromProfile } from '../core/camo.js';
 import { redressFlat, redressMasked, redressProfileFlat, redressProfileMasked, WEAPON_STYLES } from '../core/redress.js';
 import { extractWeaponDiff } from '../core/weapon-diff.js';
 import { PROFILE_SLOTS, packProfileStrip, splitProfileStrip, fitFrameToSlot } from '../core/profile-packer.js';
 import { bindAudit } from './audit.js';
-import { importTemplate, checkGameSheet, checkProfile, unitPaths } from '../core/project.js';
+import { importTemplate, checkGameSheet, checkProfile } from '../core/project.js';
 import { buildZip } from '../core/zip.js';
 import { generateCC0DemoTemplate } from '../core/demo-template.js';
 import { generateSquadXml } from '../core/squad-xml.js';
@@ -78,7 +84,7 @@ const I18N = {
     wFurn: '枪托护木色',
     exportCur: '仅下载当前单张 PNG',
     exportZip: '📦 导出 ZIP',
-    copyJson: '复制精简配方 JSON',
+    copyJson: '复制配方 JSON',
     advExportSum: '⚙️ 打包选项',
     syncProfileOpt: '包含 16 格侧视图',
     emitXmlOpt: '附加编制 TXT 草稿（需登记装备表）',
@@ -180,7 +186,13 @@ const I18N = {
     wFurn: 'Gun Stock',
     exportCur: 'Download Single PNG',
     exportZip: '📦 Export ZIP',
-    copyJson: 'Copy Minimal JSON',
+    library: 'Local templates · Game / Community', chooseFolder: 'Choose Uniforms folder',
+    libraryHint: 'Select a local Uniforms directory or authorized PNGs. Loading replaces your working template. Source files remain unchanged.',
+    unload: 'Cancel and clear list', saveDraft: 'Save draft', restoreDraft: 'Restore', deleteDraft: 'Delete draft',
+    autoDraft: 'Autosave locally with images, excluding the queue', saveRecipe: 'Save recipe', readRecipe: 'Open recipe',
+    review: 'Output files and extras', editor: 'Zone brush · Select a cell on the sheet',
+    paintHint: 'Edits are per sheet. Release to render. Pinch to zoom and pan. Loading edits replaces corrections for this sheet.',
+    copyJson: 'Copy recipe JSON',
     advExportSum: '⚙️ Package options',
     syncProfileOpt: 'Include 16-Slot Side Profile',
     emitXmlOpt: 'Add draft TXT (register in equipment list)',
@@ -224,7 +236,9 @@ const I18N = {
   },
 };
 
+let editor, draft, revision = 0;
 const state = {
+  extras: [], edits: {}, sourceCode: '', zoneMap: null, seed: 101, weights: null, colorCount: 5,
   lang: 'zh',
   mode: 'masked',
   activeWeapon: 'RIFLE',
@@ -284,8 +298,13 @@ function applyLang() {
 
 function populateSelects() {
   const cp = $('camoPreset');
-  const prevC = cp.value || 'arid_digital';
+  const prevC = cp.options.length ? cp.value : 'arid_digital';
   cp.innerHTML = '';
+  const custom = document.createElement('option');
+  custom.textContent = state.lang === 'zh' ? '自定义配方' : 'Custom recipe';
+  custom.value = '';
+  custom.disabled = true;
+  cp.append(custom);
   for (const [k, v] of Object.entries(CAMO_PRESETS)) {
     const opt = document.createElement('option');
     opt.value = k;
@@ -309,6 +328,14 @@ function populateSelects() {
 function loadCamoPreset(key) {
   const p = CAMO_PRESETS[key];
   if (!p) return;
+  state.seed = p.seed ?? 101;
+  state.weights = p.weights || null;
+  state.colorCount = p.colors.length;
+  for (const key of ['Helmet','Pants']) {
+    const id = key.toLowerCase()+'Color';
+    $('useSolid'+key).checked = Boolean(p[id]);
+    if (p[id]) $(id).value = p[id];
+  }
   $('camoPattern').value = p.pattern;
   $('camoScale').value = p.scale;
   $('lblScale').textContent = p.scale.toFixed(1);
@@ -365,7 +392,8 @@ function getCurrentConfig(weaponKey = null) {
       mode: $('camoMode').value,
       pattern: $('camoPattern').value,
       scale: parseFloat($('camoScale').value),
-      colors: [$('c0').value, $('c1').value, $('c2').value, $('c3').value, $('c4').value],
+      seed: state.seed, weights: state.weights,
+      colors: Array.from({length:state.colorCount},(_,i)=>$('c'+i).value),
       helmetBoost: parseFloat($('helmetBoost').value),
       helmetColor: $('useSolidHelmet').checked ? $('helmetColor').value : null,
       texture: state.camoTexture,
@@ -403,8 +431,10 @@ function renderSyncedProfileSheet() {
   return null;
 }
 
-function renderWeaponSheet(wt) {
+function renderWeaponSheet(wt, zoneMap = null) {
   const cfg = getCurrentConfig(wt);
+  cfg.edits = state.edits[state.mode+'/'+wt];
+  cfg.zoneMap = zoneMap;
   if (state.mode === 'masked') {
     if (!state.baseGray || !state.maskId) return null;
     const layer = wt === 'NONE' ? null : state.weaponLayers[wt] || null;
@@ -425,19 +455,32 @@ function renderWeaponSheet(wt) {
   }
 }
 
+function refreshReview() {
+  revision++;
+  review(state,refreshReview);
+  draft?.schedule();
+}
+
 function renderStudio() {
   try { drawStudio(); }
   catch (error) {
-    state.rendered = null;
+    state.rendered = state.syncedProfile = null;
     $('sheetInfo').textContent = error.message;
     showToast(error.message);
   }
+  editor?.refresh();
+  refreshReview();
 }
 
 function drawStudio() {
   const wt = $('activeWeapon').value;
   state.activeWeapon = wt;
-  const img = renderWeaponSheet(wt);
+  for (const opt of $('headgearSelect').options) {
+    opt.disabled = !['none','custom'].includes(opt.value) && !state.headgearLayers[opt.value];
+  }
+  const src = state.mode === 'flat' ? state.flatSheets[wt] : state.baseGray;
+  state.zoneMap = $('editor').open && src ? new Uint8Array(src.width*src.height) : null;
+  const img = renderWeaponSheet(wt,state.zoneMap);
   state.rendered = img;
   const bg = $('bgSelect').value;
   if (!img) {
@@ -486,7 +529,13 @@ function updateLayout() {
 function resetProject() {
   projectSeq++;
   isDemo = false;
+  draft?.cancel();
+  $('autoDraft').checked = false;
+  $('recipeStatus').textContent = '';
+  $('pickRecipe').hidden = true;
+  $('pickRecipe').replaceChildren();
   Object.assign(state, {
+    edits: {}, extras: [], sourceCode: '', zoneMap: null,
     baseGray: null, maskId: null, profileBaseGray: null, profileMaskId: null,
     flatSheets: {}, flatHelmetMask: null, flatProfile: null, weaponLayers: {},
     headgearLayers: {}, customHeadgear: {}, camoTexture: null, profileSlots: {},
@@ -502,7 +551,7 @@ function resetProject() {
   for (const input of document.querySelectorAll('#panel-studio input[type=file]')) input.value = '';
   syncWeaponStyleUI($('activeWeapon').value);
   renderProfileSlotsUI();
-  renderPackedProfile();
+  renderPackedProfile(false);
 }
 
 function loadDemo(scale) {
@@ -613,7 +662,7 @@ function renderProfileSlotsUI() {
   }
 }
 
-function renderPackedProfile() {
+function renderPackedProfile(update = true) {
   const scale = parseInt($('profScale').value, 10) || 1;
   const packed = packProfileStrip(state.profileSlots, {
     scale,
@@ -628,40 +677,36 @@ function renderPackedProfile() {
   state.packedProfile = packed;
   $('profDimLabel').textContent = `(${packed.width}×${packed.height} · ${scale}×)`;
   blitRgbaToCanvas(packed, $('profileCanvas'), 'checker', 0, 0, packed.width, packed.height, 1);
+  if (update) renderStudio();
 }
 
 async function buildCurrentUnitPackage() {
-  const code = ($('unitCode').value || 'custom').trim();
-  const layout = $('layout').value;
-  const paths = unitPaths(code, layout);
-  const seq = projectSeq;
-  const includeProfile = $('chkSyncProfile').checked;
-  const includeSquad = paths.squad && $('chkEmitXml').checked;
+  const { code,layout,rows } = outputPlan(state);
+  if (rows.some(r=>r.conflict)) throw Error('附图重名，请在清单取消冲突项 / Duplicate output');
+  const seq = revision;
   const files = [];
-  const available =
-    state.mode === 'masked'
-      ? ['NONE', ...Object.keys(state.weaponLayers)]
-      : Object.keys(state.flatSheets);
-  const exportedWeapons = [];
-  for (const wt of [...new Set(available)]) {
-    const img = renderWeaponSheet(wt);
-    if (!img) continue;
-    exportedWeapons.push(wt);
-    files.push({ name: `${paths.dir}/uniform_game_${code}_WEAPON_${wt}.png`, data: await rgbaToPngBytes(img) });
+  const weapons = rows.filter(r=>r.wt).map(r=>r.wt);
+  let preview;
+  for (const { name, wt, extra, skip, xml } of rows) {
+    if (skip) continue;
+    let data;
+    if (xml) data = new TextEncoder().encode(generateSquadXml({code,weapons}));
+    else if (extra) data = new Uint8Array(await extra.file.arrayBuffer());
+    else {
+      const img = wt ? renderWeaponSheet(wt) : state.syncedProfile || state.packedProfile;
+      if (!img) throw Error('缺少图层 / Missing layer');
+      if (wt && (!preview || wt === state.activeWeapon)) {
+        const cell = img.width/6;
+        preview = document.createElement('canvas');
+        blitRgbaToCanvas(img,preview,$('bgSelect').value,cell,cell*4,cell,cell,1);
+      }
+      data = await rgbaToPngBytes(img);
+    }
+    if (revision !== seq) throw Error('项目已更改，请重新导出 / Project changed');
+    files.push({name,data});
   }
-  const profToPack = includeProfile
-    ? (renderSyncedProfileSheet() || (Object.keys(state.profileSlots).length ? state.packedProfile : null))
-    : null;
-  if (profToPack) {
-    files.push({ name: `${paths.dir}/uniform_profile_${code}.png`, data: await rgbaToPngBytes(profToPack) });
-  }
-  const pngCount = files.length;
-  if (includeSquad && exportedWeapons.length) {
-    const xml = generateSquadXml({ code, weapons: exportedWeapons });
-    files.push({ name: paths.squad, data: new TextEncoder().encode(xml) });
-  }
-  if (seq !== projectSeq) throw new Error('项目已切换，请重新导出 / Project changed');
-  return { code, files, pngCount, layout };
+  const pngCount = files.filter(f=>/\.png$/i.test(f.name)).length;
+  return {code, files, pngCount, layout, preview};
 }
 
 function renderQueueUI() {
@@ -676,6 +721,11 @@ function renderQueueUI() {
     const chip = document.createElement('span');
     chip.className = 'queue-chip';
     chip.textContent = `uniform_${item.code} (${item.pngCount} PNG)`;
+    if (item.preview) {
+      item.preview.title = '1× ↔ 4×';
+      item.preview.onclick = () => item.preview.classList.toggle('large');
+      chip.prepend(item.preview);
+    }
     const rm = document.createElement('button');
     rm.textContent = '✕';
     rm.addEventListener('click', () => {
@@ -704,6 +754,170 @@ function setPipelineModeUI(mode) {
   $('modeAInputs').classList.toggle('hidden', mode !== 'flat');
 }
 
+async function loadProject(files, hint = '', extras = []) {
+  const seq = ++projectSeq;
+  const decode = f => {
+    if (seq !== projectSeq) throw Error('Cancelled');
+    return fileToRgba(f.file || f);
+  };
+  let result;
+  try { result = await importTemplate(files,decode); }
+  catch (error) {
+    if (seq !== projectSeq) return false;
+    throw error;
+  }
+  const {project,mode,code,ignored} = result;
+  if (ignored.length) {
+    const entries = files.filter(f=>ignored.includes(f.name)).map(file=>({name:file.name,file}));
+    const items = await inspectGroup({entries,code},()=>seq===projectSeq);
+    if (!items) return false;
+    extras = [...extras,...selectLayers(items,null,code || '').extras];
+  }
+  if (seq !== projectSeq) return false;
+  resetProject();
+  Object.assign(state,project,{extras,sourceCode:hint || code || ''});
+  setPipelineModeUI(mode);
+  $('unitCode').value = state.sourceCode || 'custom_inf';
+  const keys = Object.keys(mode === 'flat' ? state.flatSheets : state.weaponLayers);
+  keys.forEach(ensureWeaponOption);
+  $('activeWeapon').value = hint && keys.includes('NONE') ? 'NONE' : keys.find(k=>k!=='NONE') || 'NONE';
+  syncWeaponStyleUI($('activeWeapon').value);
+  const warn = mode === 'flat' && !state.flatSheets.NONE ? ' · 缺空手表，不能差分 / No NONE' : '';
+  $('tplStatus').textContent = `${state.sourceCode || 'PNG'} · ${mode} · ${keys.length} 武器表 / sheets · ${extras.length} 附图 / extras${warn}`;
+  renderStudio();
+  return true;
+}
+
+function syncControls() {
+  for (const [id,label,places] of [['camoScale','lblScale',1],['helmetBoost','lblHelmet',2],
+    ['flatContrast','lblFlatContrast',2],['texScale','lblTexScale',2]]) {
+    $(label).textContent = Number($(id).value).toFixed(places);
+  }
+  const texture = $('camoMode').value === 'texture';
+  $('camoProcBox').classList.toggle('hidden',texture);
+  $('camoTexBox').classList.toggle('hidden',!texture);
+  $('customHeadgearBox').classList.toggle('hidden',$('headgearSelect').value !== 'custom');
+  syncWeaponStyleUI($('activeWeapon').value);
+}
+
+function restoreDraft(saved,applyControls) {
+  resetProject();
+  Object.assign(state,saved.data);
+  isDemo = saved.isDemo;
+  setPipelineModeUI(state.mode);
+  [...Object.keys(state.flatSheets),...Object.keys(state.weaponLayers),state.activeWeapon].forEach(ensureWeaponOption);
+  applyControls();
+  $('tplStatus').textContent = saved.label;
+  $('lblProfH').textContent = $('profHeight').value;
+  $('lblProfFoot').textContent = $('profFootY').value;
+  $('lblBgTol').textContent = $('profBgTol').value;
+  syncControls();
+  updateLayout();
+  renderProfileSlotsUI();
+  renderPackedProfile(false);
+  renderStudio();
+}
+
+function makeRecipe() {
+  const cfg = getCurrentConfig();
+  const { texture,textureScale,mode,helmetColor,...camo } = cfg.camo;
+  const { code,rows } = outputPlan(state);
+  const corrections = Object.keys(state.edits).filter(key=>key.startsWith(state.mode+'/') && state.edits[key].some(Boolean));
+  const weapons = rows.filter(r=>r.wt).map(({wt})=>({name:wt,...getWeaponStyleFor(wt)}));
+  return {
+    format:'ff-recipe-1',code, mode:state.mode, camo, helmetColor, pantsColor:cfg.pantsColor,
+    webbing:cfg.webbing, boots:cfg.boots, skin:cfg.skin, patch:cfg.patch, flatContrast:cfg.flatContrast,
+    headgear:$('headgearSelect').value,
+    weapons, keepProfileWeapons:$('profKeepWeapons').checked, camoTextureScale:textureScale,
+    requires:{template:isDemo ? 'CC0_demo' : state.sourceCode, texture:mode==='texture', corrections},
+  };
+}
+
+function applyRecipe(r) {
+  const warnings = [];
+  const expected = isDemo ? 'CC0_demo' : state.sourceCode;
+  if (r.template && r.template !== expected) warnings.push('底模 / Base '+r.template);
+  if (r.mode !== state.mode) warnings.push('模式 / Mode '+r.mode);
+  if (r.texture) warnings.push(state.camoTexture ? '核对本机纹理 / Verify texture' : '缺纹理 / Missing texture');
+  for (const key of r.corrections)
+    warnings.push(key+'.edits '+(state.edits[key]?.some(Boolean) ? '核对版本 / Verify' : '缺失 / Missing'));
+  state.seed = r.seed;
+  state.weights = r.weights;
+  state.colorCount = r.colors.length;
+  $('unitCode').value = r.code;
+  $('camoPreset').value = r.preset;
+  $('camoMode').value = r.texture && state.camoTexture ? 'texture' : 'procedural';
+  $('profKeepWeapons').checked = r.keep;
+  $('headgearSelect').value = r.headgear;
+  if (r.headgear !== 'none' && !getActiveHeadgearLayer()) {
+    warnings.push(r.headgear);
+    if (r.headgear !== 'custom') $('headgearSelect').value = 'none';
+  }
+  for (const [id,value] of Object.entries({camoPattern:r.pattern,camoScale:r.scale,helmetBoost:r.helmetBoost,
+    texScale:r.textureScale,flatContrast:r.flatContrast,colWebbing:r.webbing,colBoots:r.boots,colSkin:r.skin,colPatch:r.patch}))
+    $(id).value = value;
+  r.colors.forEach((c,i)=>$('c'+i).value=c);
+  for (const key of ['Helmet','Pants']) {
+    const id = key.toLowerCase()+'Color';
+    $('useSolid'+key).checked = Boolean(r[id]);
+    if (r[id]) $(id).value = r[id];
+  }
+  state.weaponStyles = structuredClone(DEFAULT_WEAPON_STYLES);
+  const available = outputPlan(state).rows.map(row=>row.wt);
+  for (const {name,style,metal,furniture} of r.weapons) {
+    if (!available.includes(name)) warnings.push(name);
+    const ws = getWeaponStyleFor(name);
+    if (style) Object.assign(ws,{style,metal:WEAPON_STYLES[style].metal,furniture:WEAPON_STYLES[style].furniture});
+    if (metal) ws.metal = metal;
+    if (furniture) ws.furniture = furniture;
+  }
+  syncControls();
+  renderStudio();
+  $('recipeStatus').textContent = (warnings.length ? '配色已套用，请核对 / Check '+warnings.join(', ') : '已套用 / Applied')+' · '+r.code;
+}
+
+function bindRecipes() {
+  let units = [];
+  const picker = $('pickRecipe');
+  async function save(copy) {
+    try {
+      const recipe = makeRecipe(), txt = JSON.stringify(recipe,null,2);
+      if (copy) {
+        try {
+          await navigator.clipboard.writeText(txt);
+          showToast('已复制配方 / Copied');
+          return;
+        } catch { /* file:// or clipboard permission unavailable */ }
+      }
+      downloadBytes(new TextEncoder().encode(txt),recipe.code+'.ffrecipe','application/json');
+      $('recipeStatus').textContent = '已保存参数，不含底图、纹理和分区修正 / Settings only';
+    } catch (error) { showToast(error.message); }
+  }
+  $('btnCopyJson').onclick = ()=>save(true);
+  $('saveRecipe').onclick = ()=>save(false);
+  $('readRecipe').onchange = async e=>{
+    const file = e.target.files[0], seq = projectSeq;
+    e.target.value = '';
+    if (!file) return;
+    try {
+      if (file.size > 5000000) throw Error('配方超过 5 MB / Recipe too large');
+      const parsed = readUnits(JSON.parse(await file.text()));
+      if (seq !== projectSeq) return;
+      units = parsed;
+      picker.replaceChildren();
+      units.forEach((u,i)=>{
+        const opt = document.createElement('option');
+        opt.value = i;
+        opt.textContent = u.code;
+        picker.append(opt);
+      });
+      picker.hidden = units.length < 2;
+      applyRecipe(units[0]);
+    } catch(err) { $('recipeStatus').textContent = err.message; }
+  };
+  picker.onchange = ()=>applyRecipe(units[+picker.value]);
+}
+
 // ---------- Wire Events ----------
 function bindEvents() {
   $('layout').addEventListener('change', updateLayout);
@@ -712,27 +926,17 @@ function bindEvents() {
     $('unitCode').value = 'custom_inf';
     renderStudio();
   });
-  $('inSmartFiles').addEventListener('change', async e => {
+  editor = bindEditor(state, renderStudio, showToast);
+  bindLibrary(loadProject,()=>projectSeq++,showToast);
+  draft = bindDraft(state,()=>({isDemo, label:$('tplStatus').textContent}),restoreDraft);
+  bindRecipes();
+  $('unitCode').addEventListener('input',refreshReview);
+  for (const id of ['layout','chkSyncProfile','chkEmitXml']) $(id).addEventListener('change',refreshReview);
+  $('profKeepWeapons').addEventListener('change',renderStudio);
+  $('inSmartFiles').addEventListener('change', e => {
     const files = [...e.target.files];
     e.target.value = '';
-    if (!files.length) return;
-    const seq = ++projectSeq;
-    try {
-      const { project, mode, code, ignored } = await importTemplate(files, fileToRgba);
-      if (seq !== projectSeq) return;
-      resetProject();
-      Object.assign(state, project);
-      setPipelineModeUI(mode);
-      $('unitCode').value = code || 'custom_inf';
-      const keys = Object.keys(mode === 'flat' ? state.flatSheets : state.weaponLayers);
-      keys.forEach(ensureWeaponOption);
-      $('activeWeapon').value = keys.find(k => k !== 'NONE') || 'NONE';
-      syncWeaponStyleUI($('activeWeapon').value);
-      $('tplStatus').textContent = `${mode} · ${keys.length} 武器表 / weapon sheets · 跳过 / Skipped ${ignored.length} ${ignored.slice(0, 2).join(', ')}`;
-      renderStudio();
-    } catch (error) {
-      if (seq === projectSeq) showToast(error.message);
-    }
+    if (files.length) loadProject(files).catch(err=>showToast(err.message));
   });
   // Tabs
   document.querySelectorAll('.tab').forEach((btn) => {
@@ -747,6 +951,7 @@ function bindEvents() {
   $('btnLang').addEventListener('click', () => {
     state.lang = state.lang === 'zh' ? 'en' : 'zh';
     applyLang();
+    refreshReview();
   });
 
   $('btnLoadDemo1x').addEventListener('click', () => loadDemo(1));
@@ -795,14 +1000,20 @@ function bindEvents() {
         }
         if (key === 'NONE' || key === 'weapon') {
           const slot = key === 'NONE' ? 'NONE' : wt;
+          delete state.edits['flat/'+slot];
           state.flatSheets[slot] = img;
           if (key === 'NONE' && !state.flatSheets[wt]) {
             $('activeWeapon').value = 'NONE';
             syncWeaponStyleUI('NONE');
           }
         } else if (key.endsWith('Img')) {
+          delete state.edits['masked/'+wt];
           (state.weaponLayers[wt] ??= {})[key] = img;
-        } else state[key] = img;
+        } else {
+          if (key === 'baseGray' || key === 'maskId')
+            for (const k of Object.keys(state.edits)) if (k.startsWith('masked/')) delete state.edits[k];
+          state[key] = img;
+        }
         if (state.mode === 'masked' && state.baseGray && state.maskId && !state.weaponLayers[wt]?.grayImg) {
           $('activeWeapon').value = 'NONE';
           syncWeaponStyleUI('NONE');
@@ -854,8 +1065,13 @@ function bindEvents() {
   // Auto-sample palette from profile
   $('inProfileSample').addEventListener('change', async (e) => {
     if (!e.target.files[0]) return;
+    const seq = projectSeq;
     const img = await fileToRgba(e.target.files[0]);
+    if (seq !== projectSeq) return;
     const ext = extractPaletteFromProfile(img);
+    state.colorCount = ext.colors.length;
+    state.weights = null;
+    $('camoPreset').value = '';
     ext.colors.forEach((c, i) => { if ($(`c${i}`)) $(`c${i}`).value = c; });
     $('helmetBoost').value = ext.helmetBoost;
     $('lblHelmet').textContent = ext.helmetBoost.toFixed(2);
@@ -923,10 +1139,17 @@ function bindEvents() {
   });
 
   ['camoPattern', 'useSolidHelmet', 'helmetColor', 'useSolidPants', 'pantsColor', 'colWebbing', 'colSkin', 'colBoots', 'colPatch', 'c0', 'c1', 'c2', 'c3', 'c4', 'bgSelect', 'zoomSelect'].forEach((id) => {
-    $(id).addEventListener('input', renderStudio);
+    $(id).addEventListener('input', () => {
+      if (id !== 'bgSelect' && id !== 'zoomSelect') $('camoPreset').value = '';
+      if (id === 'camoPattern' || /^c[0-4]$/.test(id) && +id[1] >= state.colorCount) {
+        if (state.colorCount < 5) state.weights = null;
+        state.colorCount = 5;
+      }
+      renderStudio();
+    });
     $(id).addEventListener('change', renderStudio);
   });
-  $('camoScale').addEventListener('input', () => { $('lblScale').textContent = parseFloat($('camoScale').value).toFixed(1); renderStudio(); });
+  $('camoScale').addEventListener('input', () => { $('camoPreset').value = ''; $('lblScale').textContent = parseFloat($('camoScale').value).toFixed(1); renderStudio(); });
   $('texScale').addEventListener('input', () => { $('lblTexScale').textContent = parseFloat($('texScale').value).toFixed(2); renderStudio(); });
   $('helmetBoost').addEventListener('input', () => { $('lblHelmet').textContent = parseFloat($('helmetBoost').value).toFixed(2); renderStudio(); });
   $('flatContrast').addEventListener('input', () => { $('lblFlatContrast').textContent = parseFloat($('flatContrast').value).toFixed(2); renderStudio(); });
@@ -984,68 +1207,6 @@ function bindEvents() {
     showToast('已清空批量队列');
   });
 
-  $('btnCopyJson').addEventListener('click', async () => {
-    const cfg = getCurrentConfig();
-    const presetKey = $('camoPreset').value;
-    const preset = CAMO_PRESETS[presetKey];
-    const available = [
-      ...new Set(
-        state.mode === 'masked'
-          ? ['NONE', ...Object.keys(state.weaponLayers)]
-          : Object.keys(state.flatSheets)
-      ),
-    ];
-
-    // Minimal-key recipe: only emit keys that differ from defaults!
-    const recipe = { code: ($('unitCode').value || 'custom').trim() };
-    if (state.mode === 'flat') recipe.mode = 'flat';
-
-    const colorsSame = preset && preset.colors.every((c, i) => c.toLowerCase() === cfg.camo.colors[i].toLowerCase());
-    const camoUnchanged =
-      preset &&
-      colorsSame &&
-      preset.pattern === cfg.camo.pattern &&
-      Math.abs(preset.scale - cfg.camo.scale) < 0.05;
-
-    if (camoUnchanged) {
-      recipe.camo = presetKey;
-    } else {
-      recipe.camo = { pattern: cfg.camo.pattern, scale: cfg.camo.scale, colors: cfg.camo.colors };
-    }
-
-    if (cfg.camo.helmetColor) recipe.helmetColor = cfg.camo.helmetColor;
-    else if (!preset || Math.abs(cfg.camo.helmetBoost - preset.helmetBoost) >= 0.02) recipe.helmetBoost = cfg.camo.helmetBoost;
-
-    if (cfg.pantsColor) recipe.pantsColor = cfg.pantsColor;
-    if (!preset || cfg.webbing.toLowerCase() !== preset.webbing.toLowerCase()) recipe.webbing = cfg.webbing;
-    if (!preset || cfg.skin.toLowerCase() !== preset.skin.toLowerCase()) recipe.skin = cfg.skin;
-    if (!preset || cfg.boots.toLowerCase() !== preset.boots.toLowerCase()) recipe.boots = cfg.boots;
-    if (cfg.patch.toLowerCase() !== '#cc3333') recipe.patch = cfg.patch;
-
-    const weapons = available.map((wt) => {
-      if (wt === 'NONE') return 'NONE';
-      const ws = getWeaponStyleFor(wt);
-      const def = DEFAULT_WEAPON_STYLES[wt] || { style: 'metal_black', ...WEAPON_STYLES.metal_black };
-      const styleDef = WEAPON_STYLES[ws.style] || WEAPON_STYLES.metal_black;
-      const customColors = ws.metal.toLowerCase() !== styleDef.metal.toLowerCase() || ws.furniture.toLowerCase() !== styleDef.furniture.toLowerCase();
-      if (!customColors && ws.style === def.style) return wt;
-      if (!customColors) return { name: wt, style: ws.style };
-      return { name: wt, metal: ws.metal, furniture: ws.furniture };
-    });
-
-    const isDefault5 = weapons.length === 5 && ['NONE', 'RIFLE', 'LMG', 'SMG', 'RPG'].every((k, i) => weapons[i] === k);
-    if (!isDefault5) recipe.weapons = weapons;
-
-    const txt = JSON.stringify(recipe, null, 2);
-    try {
-      await navigator.clipboard.writeText(txt);
-      showToast(`已复制极简 JSON 配方（仅 ${Object.keys(recipe).length} 个字段）！`);
-    } catch {
-      downloadBytes(new TextEncoder().encode(txt), `${recipe.code}.recipe.json`, 'application/json');
-      showToast('已下载极简 JSON 配方！');
-    }
-  });
-
   // Tab 2: Weapon Extractor
   $('inExtWeap').addEventListener('change', async (e) => {
     if (e.target.files[0]) { state.extWeapImg = await fileToRgba(e.target.files[0]); showToast('已加载 WEAPON_X.png'); }
@@ -1072,6 +1233,7 @@ function bindEvents() {
     if (!state.extResult) return;
     const wt = $('activeWeapon').value === 'NONE' ? 'RIFLE' : $('activeWeapon').value;
     try { checkGameSheet(state.extResult.diffImg, state.baseGray); } catch (error) { return showToast(error.message); }
+    delete state.edits['masked/'+wt];
     state.weaponLayers[wt] = { grayImg: state.extResult.diffImg, maskImg: state.extResult.maskImg };
     $('activeWeapon').value = wt;
     syncWeaponStyleUI(wt);
@@ -1127,8 +1289,8 @@ function bindEvents() {
       keepWeapons: $('profKeepWeapons').checked,
       ...cfg,
     });
+    state.flatProfile = state.packedProfile;
     state.packedProfile = redressed;
-    state.flatProfile = redressed;
     blitRgbaToCanvas(redressed, $('profileCanvas'), 'checker', 0, 0, redressed.width, redressed.height, 1);
     renderStudio();
     showToast('已按工坊当前迷彩、上下装与头盔配色重绘 16 格侧视图！');
@@ -1155,11 +1317,10 @@ function bindEvents() {
 }
 
 // Init
-populateSelects();
 bindEvents();
 applyLang();
+loadCamoPreset('arid_digital');
 loadDemo(1);
-renderPackedProfile();
 setInterval(() => {
   if (state.playing && state.rendered) {
     state.frameCol = (state.frameCol + 1) % 6;
