@@ -1,7 +1,13 @@
 import { checkCode } from './project.js';
 
-// Enable only with an approved file list and a public attribution notice.
-export const originalDemo = null;
+// Enabled with author-approved Firefight base infantry sprite set.
+export const originalDemo = {
+  code: 'american',
+  weapons: ['NONE', 'RIFLE', 'LMG', 'SMG', 'RPG', 'PISTOL'],
+  profile: true,
+  credit: 'Firefight 原版步兵底模 (uniform_american)',
+  terms: '经授权用于 FF-Uniform-Studio 公开演示与换装',
+};
 
 export function demoFiles({ code, weapons, profile, credit, terms }) {
   checkCode(code);

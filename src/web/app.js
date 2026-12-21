@@ -85,6 +85,10 @@ const I18N = {
     wFurn: '枪托护木色',
     exportCur: '仅下载当前单张 PNG',
     exportZip: '📦 导出 ZIP',
+    library: '本地底模库 · 原版 / 社区制服',
+    chooseFolder: '选择制服目录',
+    chooseApk: '📦 读取本地 APK / ZIP',
+    libraryHint: '可直接读取本地游戏/Mod 的 .apk 或 .zip，或选取 Images/Uniforms 目录 / 多选 PNG。按页按需读取，选中后替换当前底模，原文件不变。',
     copyJson: '复制配方 JSON',
     advExportSum: '⚙️ 打包选项',
     syncProfileOpt: '包含 16 格侧视图',
@@ -187,8 +191,8 @@ const I18N = {
     wFurn: 'Gun Stock',
     exportCur: 'Download Single PNG',
     exportZip: '📦 Export ZIP',
-    library: 'Local templates · Game / Community', chooseFolder: 'Choose Uniforms folder',
-    libraryHint: 'Select a local Uniforms directory or authorized PNGs. Loading replaces your working template. Source files remain unchanged.',
+    library: 'Local templates · Game / Community', chooseFolder: 'Choose Uniforms folder', chooseApk: '📦 Open local APK / ZIP',
+    libraryHint: 'Open a local game/Mod .apk or .zip directly, or pick a Uniforms folder / PNGs. Loaded lazily per page; source files remain unchanged.',
     unload: 'Cancel and clear list', saveDraft: 'Save draft', restoreDraft: 'Restore', deleteDraft: 'Delete draft',
     autoDraft: 'Autosave locally with images, excluding the queue', saveRecipe: 'Save recipe', readRecipe: 'Open recipe',
     review: 'Output files and extras', editor: 'Zone brush · Select a cell on the sheet',
@@ -955,30 +959,49 @@ function bindEvents() {
     refreshReview();
   });
 
+  async function loadOriginalDemo(silentFallback = false) {
+    if (!originalDemo) return false;
+    const button = $('loadOriginal');
+    const seq = ++projectSeq;
+    if (button) button.disabled = true;
+    try {
+      const files = await Promise.all(demoFiles(originalDemo).map(async name => {
+        const response = await fetch('./original/' + encodeURIComponent(name));
+        if (!response.ok) throw Error(name + ' · ' + response.status);
+        return new File([await response.blob()], name, { type: 'image/png' });
+      }));
+      if (seq !== projectSeq) return false;
+      if (await loadProject(files, originalDemo.code)) {
+        if (state.flatSheets.RIFLE) {
+          $('activeWeapon').value = 'RIFLE';
+          syncWeaponStyleUI('RIFLE');
+          renderStudio();
+        }
+        $('tplStatus').textContent += ' · ' + originalDemo.credit;
+        $('unitCode').value = 'custom_inf';
+        refreshReview();
+        return true;
+      }
+      return false;
+    } catch (error) {
+      if (silentFallback) {
+        loadDemo(1);
+        return false;
+      }
+      showToast('原版示例加载失败 / Demo unavailable · ' + error.message);
+      return false;
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
   if (originalDemo) {
     const button = $('loadOriginal');
     $('originalCredit').textContent = originalDemo.credit + ' · ' + originalDemo.terms;
     $('originalDemoBox').hidden = false;
-    button.onclick = async () => {
-      const seq = ++projectSeq;
-      button.disabled = true;
-      try {
-        const files = await Promise.all(demoFiles(originalDemo).map(async name => {
-          const response = await fetch('./original/' + encodeURIComponent(name));
-          if (!response.ok) throw Error(name + ' · ' + response.status);
-          return new File([await response.blob()],name,{type:'image/png'});
-        }));
-        if (seq !== projectSeq) return;
-        if (await loadProject(files,originalDemo.code)) {
-          $('tplStatus').textContent += ' · ' + originalDemo.credit;
-          $('unitCode').value = originalDemo.code + '_demo';
-          refreshReview();
-        }
-      } catch (error) {
-        showToast('原版示例加载失败 / Demo unavailable · ' + error.message);
-      } finally { button.disabled = false; }
-    };
+    button.onclick = () => loadOriginalDemo(false);
   }
+  window.__loadOriginalDemo = loadOriginalDemo;
   $('btnLoadDemo1x').addEventListener('click', () => loadDemo(1));
   $('btnLoadDemo2x').addEventListener('click', () => loadDemo(2));
 
@@ -1345,7 +1368,11 @@ function bindEvents() {
 bindEvents();
 applyLang();
 loadCamoPreset('arid_digital');
-loadDemo(1);
+if (originalDemo && window.__loadOriginalDemo) {
+  window.__loadOriginalDemo(true);
+} else {
+  loadDemo(1);
+}
 setInterval(() => {
   if (state.playing && state.rendered) {
     state.frameCol = (state.frameCol + 1) % 6;

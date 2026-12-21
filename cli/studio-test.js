@@ -101,8 +101,29 @@ for (const args of [[],['_A','_B'],['_A','']])
 console.log('Studio library, export plan, per-sheet edits, recipes and rifle coverage: OK');
 
 import { demoFiles } from '../src/core/original-demo.js';
+import { buildZip } from '../src/core/zip.js';
+import { readUniformEntriesFromZip } from '../src/core/zip-read.js';
+import { encodePngBuffer } from './png-io.js';
+
 const sample = {code:'sample',credit:'Studio',terms:'CC0',weapons:['NONE','RIFLE'],profile:true};
 assert.deepEqual(demoFiles(sample),['uniform_game_sample_WEAPON_NONE.png',
   'uniform_game_sample_WEAPON_RIFLE.png','uniform_profile_sample.png']);
 for (const invalid of [{terms:''},{credit:''},{code:'../x'},{weapons:['RIFLE']},{weapons:['NONE','NONE']}])
   assert.throws(()=>demoFiles({...sample,...invalid}));
+
+// Verify lazy ZIP / APK reader + library integration
+const fakePng = encodePngBuffer(demo.flatSheets.NONE);
+const fakeZip = buildZip([
+  { name: 'assets/Images/Uniforms/uniform_ztest/uniform_game_ztest_WEAPON_NONE.png', data: fakePng },
+  { name: 'assets/Images/Game/other.png', data: fakePng },
+]);
+const zipEntries = await readUniformEntriesFromZip(new Blob([fakeZip]));
+assert.equal(zipEntries.length, 1);
+const zGroups = groupUniforms(zipEntries);
+assert.equal(zGroups.length, 1);
+assert.equal(zGroups[0].code, 'ztest');
+const zItems = await inspectGroup(zGroups[0]);
+assert.equal(zItems[0].role, 'game');
+assert.equal(zItems[0].width, 384);
+assert.equal(zItems[0].height, 320);
+console.log('Lazy ZIP/APK reader integration: OK');

@@ -1,4 +1,5 @@
 import { groupUniforms, inspectGroup, selectLayers } from '../core/library.js';
+import { readUniformEntriesFromZip } from '../core/zip-read.js';
 import { fileToRgba, blitRgbaToCanvas } from './canvas-io.js';
 
 const $ = id => document.getElementById(id);
@@ -95,6 +96,23 @@ export function bindLibrary(openProject, cancelPending, notify) {
   }
   for (const key of ['inUniformDir','libFiles']) {
     $(key).onchange = e => { choose([...e.target.files]); e.target.value = ''; };
+  }
+  const apkInput = $('libApk');
+  if (apkInput) {
+    apkInput.onchange = async e => {
+      const file = e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      $('libCount').textContent = '正在索引 APK / ZIP…';
+      try {
+        const entries = await readUniformEntriesFromZip(file);
+        choose(entries);
+        notify(`已从 ${file.name} 索引 ${groups.length} 组制服（按页按需读取）`);
+      } catch (err) {
+        $('libCount').textContent = '';
+        notify(err.message || '读取 APK / ZIP 失败');
+      }
+    };
   }
   $('libQuery').oninput = () => { page = 0; render(); };
   $('libPrev').onclick = () => { page--; render(); };

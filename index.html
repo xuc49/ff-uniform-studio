@@ -36,8 +36,9 @@
     </div>
     <details class="card library" id="library">
       <summary><b data-i18n="library">本地底模库 · 原版 / 社区制服</b> <span id="libCount" class="muted"></span></summary>
-      <p class="hint" data-i18n="libraryHint">选取本机的 Images/Uniforms 目录，或多选已有权限的 PNG。带 WEAPON_NONE 的空手图可直接用来演示换装。选中后替换工坊当前素材，原文件保持不变。</p>
+      <p class="hint" data-i18n="libraryHint">可直接读取本地游戏/Mod 的 .apk 或 .zip，或选取 Images/Uniforms 目录 / 多选 PNG。按页按需读取，选中后替换当前底模，原文件不变。</p>
       <div class="export-bar">
+        <label class="btn btn-accent"><span data-i18n="chooseApk">📦 读取本地 APK / ZIP</span><input type="file" hidden accept=".apk,.zip,application/vnd.android.package-archive,application/zip" id="libApk"></label>
         <label class="btn btn-primary"><span data-i18n="chooseFolder">选择制服目录</span><input type="file" hidden multiple webkitdirectory directory id="inUniformDir"></label>
         <label class="btn btn-ghost">多选 PNG / Files<input type="file" hidden multiple accept="image/png" id="libFiles"></label>
         <input type="search" id="libQuery" placeholder="搜索代号 / Search" aria-label="Search">
@@ -80,7 +81,7 @@
           <span data-i18n="smartImportBtn">📂 导入一个兵种的 PNG（替换当前素材）</span>
           <input id="inSmartFiles" type="file" accept="image/png" multiple hidden />
         </label>
-        <div id="tplStatus" class="status-note">当前使用内置 CC0 示例。批量导入将替换当前素材。</div>
+        <div id="tplStatus" class="status-note">正在载入默认实战步兵底模… 批量导入将替换当前素材。</div>
 
         <button id="newProject" class="btn btn-sm btn-ghost" data-i18n="newProject">新建空白项目</button>
         <details class="adv-drawer">

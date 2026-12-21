@@ -42,6 +42,10 @@ export async function inspectGroup(group, alive = () => true) {
   for (const e of group.entries) {
     if (!alive()) return null;
     try {
+      if (typeof e.file.toFile === 'function') {
+        e.file = await e.file.toFile();
+        if (!alive()) return null;
+      }
       const h = new DataView(await e.file.slice(0, 24).arrayBuffer());
       if (h.getUint32(0) !== 0x89504e47 || h.getUint32(12) !== 0x49484452) throw Error();
       items.push(labelEntry(e, group.code, h.getUint32(16), h.getUint32(20)));
