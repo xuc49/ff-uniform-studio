@@ -1,0 +1,335 @@
+// 100% Original CC0 Synthetic Demo Template Generator (Zero Third-Party Assets!)
+// Procedurally renders a clean 3D-shaded 30-frame top-down soldier (6x5 grid, supports 1x/2x/4x scale!)
+// outputting BOTH:
+//   - Mode B lossless inputs: baseGray, maskId, and separate weapon layers (RIFLE, LMG, SMG, RPG)
+//   - Mode A flat inputs: neutral field-gray flat sheets (NONE, RIFLE, LMG, SMG, RPG)
+// So anyone can test every feature of FF-Uniform-Studio out-of-the-box with zero copyright issues!
+
+import { clamp } from './color.js';
+import { MASK_ID_COLORS } from './redress.js';
+
+function createBuf(w, h) {
+  return { width: w, height: h, data: new Uint8Array(w * h * 4) };
+}
+
+function setPx(buf, x, y, r, g, b, a = 255) {
+  const ix = Math.round(x);
+  const iy = Math.round(y);
+  if (ix < 0 || iy < 0 || ix >= buf.width || iy >= buf.height) return;
+  const i = (iy * buf.width + ix) * 4;
+  if (a >= 255 || buf.data[i + 3] === 0) {
+    buf.data[i] = clamp(r) | 0;
+    buf.data[i + 1] = clamp(g) | 0;
+    buf.data[i + 2] = clamp(b) | 0;
+    buf.data[i + 3] = clamp(a) | 0;
+  } else {
+    const af = a / 255;
+    const ia = 1 - af;
+    buf.data[i] = (r * af + buf.data[i] * ia) | 0;
+    buf.data[i + 1] = (g * af + buf.data[i + 1] * ia) | 0;
+    buf.data[i + 2] = (b * af + buf.data[i + 2] * ia) | 0;
+    buf.data[i + 3] = clamp(a + buf.data[i + 3] * ia) | 0;
+  }
+}
+
+// Draw a 3D top-left-lit ellipsoid into both gray buffer and maskId buffer
+function drawEllipsoid(gray, mask, cx, cy, rx, ry, baseLum, zone, angle = 0) {
+  const mCol = MASK_ID_COLORS[zone];
+  const pad = Math.ceil(Math.max(rx, ry)) + 2;
+  const ca = Math.cos(-angle);
+  const sa = Math.sin(-angle);
+  for (let dy = -pad; dy <= pad; dy++) {
+    for (let dx = -pad; dx <= pad; dx++) {
+      const u = (dx * ca - dy * sa) / Math.max(0.5, rx);
+      const v = (dx * sa + dy * ca) / Math.max(0.5, ry);
+      const d2 = u * u + v * v;
+      if (d2 > 1.05) continue;
+      const nz = Math.sqrt(Math.max(0, 1 - Math.min(1, d2)));
+      // Directional top-left light + hemisphere ambient
+      const light = clamp(0.45 + 0.55 * (nz * 0.80 - u * 0.28 - v * 0.32), 0.25, 1.22);
+      const val = clamp(baseLum * light);
+      const alpha = d2 > 0.88 ? clamp(((1.05 - d2) / 0.17) * 255) : 255;
+      setPx(gray, cx + dx, cy + dy, val, val, val, alpha);
+      if (mask && alpha > 60) setPx(mask, cx + dx, cy + dy, mCol[0], mCol[1], mCol[2], 255);
+    }
+  }
+}
+
+function drawCapsule(gray, mask, x0, y0, x1, y1, radius, baseLum, zone) {
+  const mCol = MASK_ID_COLORS[zone];
+  const minX = Math.floor(Math.min(x0, x1) - radius - 1);
+  const maxX = Math.ceil(Math.max(x0, x1) + radius + 1);
+  const minY = Math.floor(Math.min(y0, y1) - radius - 1);
+  const maxY = Math.ceil(Math.max(y0, y1) + radius + 1);
+  const vx = x1 - x0;
+  const vy = y1 - y0;
+  const len2 = vx * vx + vy * vy || 1;
+  for (let y = minY; y <= maxY; y++) {
+    for (let x = minX; x <= maxX; x++) {
+      const t = clamp(((x - x0) * vx + (y - y0) * vy) / len2, 0, 1);
+      const px = x0 + t * vx;
+      const py = y0 + t * vy;
+      const dx = x - px;
+      const dy = y - py;
+      const d = Math.hypot(dx, dy) / Math.max(0.4, radius);
+      if (d > 1.08) continue;
+      const nz = Math.sqrt(Math.max(0, 1 - Math.min(1, d * d)));
+      const light = clamp(0.48 + 0.52 * (nz * 0.85 - (dx / (radius + 0.5)) * 0.25 - (dy / (radius + 0.5)) * 0.25), 0.28, 1.20);
+      const val = clamp(baseLum * light);
+      const alpha = d > 0.86 ? clamp(((1.08 - d) / 0.22) * 255) : 255;
+      setPx(gray, x, y, val, val, val, alpha);
+      if (mask && alpha > 60) setPx(mask, x, y, mCol[0], mCol[1], mCol[2], 255);
+    }
+  }
+}
+
+function drawWeaponToPose(wGray, wMask, ox, oy, row, col, weaponType, s) {
+  if (weaponType === 'NONE') return;
+  const cx = ox + 32 * s;
+  const cy = oy + 32 * s;
+
+  // Determine gun line (butt -> muzzle) by row pose
+  let bx, by, mx, my, thick;
+  const phase = (col / 5) * Math.PI * 2;
+  if (row === 0) {
+    // Dropped beside fallen body
+    bx = cx + 8 * s; by = cy + 6 * s;
+    mx = cx + 10 * s; my = cy - 9 * s;
+  } else if (row === 1) {
+    // Slung across waist during surrender/stagger
+    bx = cx - 8 * s; by = cy + 2 * s;
+    mx = cx + 8 * s; my = cy + 1 * s;
+  } else if (row === 2) {
+    // Crawling: weapon held horizontally in front
+    const sway = Math.sin(phase) * 1.5 * s;
+    bx = cx - 9 * s; by = cy - 11 * s + sway;
+    mx = cx + 10 * s; my = cy - 13 * s - sway;
+  } else if (row === 3) {
+    // Kneeling/rising aiming upward
+    const yShift = (col * 1.8) * s;
+    bx = cx + 1 * s; by = cy - 1 * s + yShift * 0.4;
+    mx = cx + 1 * s; my = cy - 19 * s + yShift * 0.3;
+  } else {
+    // Row 4: standing walking/firing upward-left
+    const bob = Math.sin(phase) * 1.2 * s;
+    bx = cx + 3 * s; by = cy + 4 * s + bob;
+    mx = cx - 7 * s; my = cy - 11 * s + bob;
+  }
+
+  const dx = mx - bx;
+  const dy = my - by;
+  const len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len;
+  const uy = dy / len;
+
+  if (weaponType === 'RPG') {
+    // Thick launcher tube + flared rear exhaust + warhead tip
+    drawCapsule(wGray, wMask, bx - ux * 3 * s, by - uy * 3 * s, mx + ux * 2 * s, my + uy * 2 * s, 1.55 * s, 128, 'weapon_metal');
+    drawCapsule(wGray, wMask, bx + ux * 4 * s, by + uy * 4 * s, bx + ux * 10 * s, by + uy * 10 * s, 1.8 * s, 136, 'weapon_furniture');
+    drawEllipsoid(wGray, wMask, mx + ux * 3 * s, my + uy * 3 * s, 2.0 * s, 2.0 * s, 145, 'weapon_metal');
+  } else if (weaponType === 'LMG') {
+    // Long heavy machine gun + side ammo drum
+    thick = 1.45 * s;
+    drawCapsule(wGray, wMask, bx, by, mx + ux * 4 * s, my + uy * 4 * s, thick, 118, 'weapon_metal');
+    drawCapsule(wGray, wMask, bx, by, bx + ux * 4.5 * s, by + uy * 4.5 * s, 1.65 * s, 125, 'weapon_furniture');
+    // Ammo box/drum on side
+    const px = -uy;
+    const py = ux;
+    drawEllipsoid(wGray, wMask, bx + ux * 7 * s + px * 2.2 * s, by + uy * 7 * s + py * 2.2 * s, 2.0 * s, 1.6 * s, 110, 'weapon_metal');
+  } else if (weaponType === 'SMG') {
+    // Compact carbine / AK with distinct furniture stock & handguard
+    thick = 1.15 * s;
+    drawCapsule(wGray, wMask, bx, by, mx - ux * 2 * s, my - uy * 2 * s, thick, 120, 'weapon_metal');
+    drawCapsule(wGray, wMask, bx, by, bx + ux * 5 * s, by + uy * 5 * s, 1.35 * s, 138, 'weapon_furniture');
+    drawCapsule(wGray, wMask, bx + ux * 8 * s, by + uy * 8 * s, bx + ux * 12 * s, by + uy * 12 * s, 1.25 * s, 138, 'weapon_furniture');
+  } else {
+    // RIFLE (G3 / FAL / M16)
+    thick = 1.15 * s;
+    drawCapsule(wGray, wMask, bx, by, mx + ux * 2 * s, my + uy * 2 * s, thick, 122, 'weapon_metal');
+    drawCapsule(wGray, wMask, bx, by, bx + ux * 5 * s, by + uy * 5 * s, 1.35 * s, 134, 'weapon_furniture');
+    drawCapsule(wGray, wMask, bx + ux * 9 * s, by + uy * 9 * s, bx + ux * 14 * s, by + uy * 14 * s, 1.25 * s, 134, 'weapon_furniture');
+  }
+}
+
+/**
+ * Generate a 100% original CC0 synthetic 6x5 template (supports scale = 1, 2, 4)
+ */
+export function generateCC0DemoTemplate(scale = 1) {
+  const s = scale;
+  const W = 384 * s;
+  const H = 320 * s;
+  const baseGray = createBuf(W, H);
+  const maskId = createBuf(W, H);
+
+  for (let r = 0; r < 5; r++) {
+    for (let c = 0; c < 6; c++) {
+      const ox = c * 64 * s;
+      const oy = r * 64 * s;
+      const cx = ox + 32 * s;
+      const cy = oy + 32 * s;
+      const phase = (c / 6) * Math.PI * 2;
+      const stride = Math.sin(phase) * 3.0 * s;
+
+      if (r === 0) {
+        // Row 0: Death / wounded fallen poses (with blood splatters)
+        if (c < 5) {
+          // Blood splatter halo underneath body
+          for (let b = 0; b < 7; b++) {
+            const ang = (b * 1.1 + c * 0.7);
+            const dist = (4 + (b % 3) * 3.5) * s;
+            drawEllipsoid(baseGray, maskId, cx + Math.cos(ang) * dist, cy + Math.sin(ang) * dist * 1.2, (2.2 + (b % 2)) * s, (2.4 + (b % 2)) * s, 115, 'blood');
+          }
+        }
+        // Fallen legs & boots
+        drawCapsule(baseGray, maskId, cx - 3 * s, cy + 4 * s, cx - 4 * s, cy + 16 * s, 2.3 * s, 128, 'cloth');
+        drawCapsule(baseGray, maskId, cx + 3 * s, cy + 4 * s, cx + 4 * s, cy + 16 * s, 2.3 * s, 128, 'cloth');
+        drawEllipsoid(baseGray, maskId, cx - 4 * s, cy + 18 * s, 2.2 * s, 2.6 * s, 55, 'boots');
+        drawEllipsoid(baseGray, maskId, cx + 4 * s, cy + 18 * s, 2.2 * s, 2.6 * s, 55, 'boots');
+        // Torso + webbing
+        drawEllipsoid(baseGray, maskId, cx, cy, 6.2 * s, 7.5 * s, 134, 'cloth');
+        drawCapsule(baseGray, maskId, cx - 4 * s, cy - 5 * s, cx - 3 * s, cy + 4 * s, 1.2 * s, 108, 'webbing');
+        drawCapsule(baseGray, maskId, cx + 4 * s, cy - 5 * s, cx + 3 * s, cy + 4 * s, 1.2 * s, 108, 'webbing');
+        // Arms splayed
+        drawCapsule(baseGray, maskId, cx - 5 * s, cy - 3 * s, cx - 10 * s, cy - 8 * s, 1.8 * s, 126, 'cloth');
+        drawCapsule(baseGray, maskId, cx + 5 * s, cy - 3 * s, cx + 10 * s, cy - 6 * s, 1.8 * s, 126, 'cloth');
+        drawEllipsoid(baseGray, maskId, cx - 10.5 * s, cy - 8.5 * s, 1.5 * s, 1.5 * s, 150, 'skin');
+        drawEllipsoid(baseGray, maskId, cx + 10.5 * s, cy - 6.5 * s, 1.5 * s, 1.5 * s, 150, 'skin');
+        // Helmet
+        drawEllipsoid(baseGray, maskId, cx, cy - 9 * s, 4.4 * s, 4.6 * s, 146, 'helmet');
+      } else if (r === 1) {
+        // Row 1: Surrender / stunned arms raised
+        const sway = Math.sin(phase) * 1.4 * s;
+        drawCapsule(baseGray, maskId, cx - 3 * s, cy + 4 * s, cx - 5 * s, cy + 15 * s, 2.2 * s, 128, 'cloth');
+        drawCapsule(baseGray, maskId, cx + 3 * s, cy + 4 * s, cx + 5 * s, cy + 15 * s, 2.2 * s, 128, 'cloth');
+        drawEllipsoid(baseGray, maskId, cx - 5.5 * s, cy + 17 * s, 2.1 * s, 2.5 * s, 55, 'boots');
+        drawEllipsoid(baseGray, maskId, cx + 5.5 * s, cy + 17 * s, 2.1 * s, 2.5 * s, 55, 'boots');
+        drawEllipsoid(baseGray, maskId, cx, cy, 5.8 * s, 6.8 * s, 134, 'cloth');
+        drawCapsule(baseGray, maskId, cx - 3.2 * s, cy - 5 * s, cx - 3.2 * s, cy + 4 * s, 1.2 * s, 108, 'webbing');
+        drawCapsule(baseGray, maskId, cx + 3.2 * s, cy - 5 * s, cx + 3.2 * s, cy + 4 * s, 1.2 * s, 108, 'webbing');
+        drawCapsule(baseGray, maskId, cx - 5 * s, cy - 2 * s, cx - 10 * s, cy - 8 * s + sway, 1.7 * s, 126, 'cloth');
+        drawCapsule(baseGray, maskId, cx + 5 * s, cy - 2 * s, cx + 10 * s, cy - 8 * s - sway, 1.7 * s, 126, 'cloth');
+        drawEllipsoid(baseGray, maskId, cx - 10.5 * s, cy - 9 * s + sway, 1.5 * s, 1.5 * s, 152, 'skin');
+        drawEllipsoid(baseGray, maskId, cx + 10.5 * s, cy - 9 * s - sway, 1.5 * s, 1.5 * s, 152, 'skin');
+        drawEllipsoid(baseGray, maskId, cx, cy - 7.5 * s, 4.3 * s, 4.4 * s, 146, 'helmet');
+      } else if (r === 2) {
+        // Row 2: Prone crawling cycle
+        drawCapsule(baseGray, maskId, cx - 2.8 * s, cy + 4 * s, cx - 3.5 * s, cy + 15 * s + stride * 0.6, 2.2 * s, 128, 'cloth');
+        drawCapsule(baseGray, maskId, cx + 2.8 * s, cy + 4 * s, cx + 3.5 * s, cy + 15 * s - stride * 0.6, 2.2 * s, 128, 'cloth');
+        drawEllipsoid(baseGray, maskId, cx - 3.5 * s, cy + 17 * s + stride * 0.6, 2.0 * s, 2.6 * s, 55, 'boots');
+        drawEllipsoid(baseGray, maskId, cx + 3.5 * s, cy + 17 * s - stride * 0.6, 2.0 * s, 2.6 * s, 55, 'boots');
+        drawEllipsoid(baseGray, maskId, cx, cy, 5.6 * s, 7.2 * s, 134, 'cloth');
+        drawCapsule(baseGray, maskId, cx - 3 * s, cy - 5 * s, cx - 3 * s, cy + 4 * s, 1.2 * s, 108, 'webbing');
+        drawCapsule(baseGray, maskId, cx + 3 * s, cy - 5 * s, cx + 3 * s, cy + 4 * s, 1.2 * s, 108, 'webbing');
+        drawCapsule(baseGray, maskId, cx - 4.5 * s, cy - 4 * s, cx - 5 * s, cy - 12 * s - stride * 0.5, 1.7 * s, 126, 'cloth');
+        drawCapsule(baseGray, maskId, cx + 4.5 * s, cy - 4 * s, cx + 5 * s, cy - 12 * s + stride * 0.5, 1.7 * s, 126, 'cloth');
+        drawEllipsoid(baseGray, maskId, cx - 5 * s, cy - 13 * s - stride * 0.5, 1.5 * s, 1.5 * s, 152, 'skin');
+        drawEllipsoid(baseGray, maskId, cx + 5 * s, cy - 13 * s + stride * 0.5, 1.5 * s, 1.5 * s, 152, 'skin');
+        drawEllipsoid(baseGray, maskId, cx, cy - 7 * s, 4.3 * s, 4.4 * s, 146, 'helmet');
+      } else if (r === 3) {
+        // Row 3: Prone -> Kneeling -> Standing transition (cols 0..5 progressively shorter body length from top-down!)
+        const tuck = c / 5; // 0 = prone, 1 = upright
+        const legLen = (15 - tuck * 11) * s;
+        drawCapsule(baseGray, maskId, cx - 2.6 * s, cy + 2 * s, cx - 3 * s, cy + 2 * s + legLen, 2.1 * s, 128, 'cloth');
+        drawCapsule(baseGray, maskId, cx + 2.6 * s, cy + 2 * s, cx + 3 * s, cy + 2 * s + legLen, 2.1 * s, 128, 'cloth');
+        if (legLen > 4 * s) {
+          drawEllipsoid(baseGray, maskId, cx - 3 * s, cy + 3.5 * s + legLen, 2.0 * s, 2.2 * s, 55, 'boots');
+          drawEllipsoid(baseGray, maskId, cx + 3 * s, cy + 3.5 * s + legLen, 2.0 * s, 2.2 * s, 55, 'boots');
+        }
+        drawEllipsoid(baseGray, maskId, cx, cy, 6.2 * s, (6.5 - tuck * 2.2) * s, 134, 'cloth');
+        drawCapsule(baseGray, maskId, cx - 3.5 * s, cy - 2 * s, cx - 3.5 * s, cy + 3 * s, 1.2 * s, 108, 'webbing');
+        drawCapsule(baseGray, maskId, cx + 3.5 * s, cy - 2 * s, cx + 3.5 * s, cy + 3 * s, 1.2 * s, 108, 'webbing');
+        drawCapsule(baseGray, maskId, cx - 5 * s, cy - 2 * s, cx - 3 * s, cy - 9 * s + tuck * 3 * s, 1.8 * s, 126, 'cloth');
+        drawCapsule(baseGray, maskId, cx + 5 * s, cy - 2 * s, cx + 3 * s, cy - 9 * s + tuck * 3 * s, 1.8 * s, 126, 'cloth');
+        drawEllipsoid(baseGray, maskId, cx, cy - (4 - tuck * 3.5) * s, 4.5 * s, 4.5 * s, 148, 'helmet');
+      } else {
+        // Row 4: Top-down standing / walking / firing cycle (compact top-down silhouette!)
+        const step = Math.sin(phase) * 2.5 * s;
+        // Boots peeking forward/back on stride
+        drawEllipsoid(baseGray, maskId, cx - 2.6 * s, cy + step * 1.4, 2.0 * s, 2.4 * s, 55, 'boots');
+        drawEllipsoid(baseGray, maskId, cx + 2.6 * s, cy - step * 1.4, 2.0 * s, 2.4 * s, 55, 'boots');
+        // Shoulders & torso
+        drawEllipsoid(baseGray, maskId, cx, cy, 7.6 * s, 4.4 * s, 134, 'cloth');
+        // Shoulder webbing straps
+        drawCapsule(baseGray, maskId, cx - 4.2 * s, cy - 2.5 * s, cx - 4.2 * s, cy + 2.5 * s, 1.2 * s, 108, 'webbing');
+        drawCapsule(baseGray, maskId, cx + 4.2 * s, cy - 2.5 * s, cx + 4.2 * s, cy + 2.5 * s, 1.2 * s, 108, 'webbing');
+        // Arms forward/swinging
+        drawCapsule(baseGray, maskId, cx - 6 * s, cy - 1 * s, cx - 5 * s, cy - 6 * s - step * 0.6, 1.8 * s, 126, 'cloth');
+        drawCapsule(baseGray, maskId, cx + 6 * s, cy - 1 * s, cx + 5 * s, cy - 6 * s + step * 0.6, 1.8 * s, 126, 'cloth');
+        drawEllipsoid(baseGray, maskId, cx - 5 * s, cy - 7 * s - step * 0.6, 1.4 * s, 1.4 * s, 152, 'skin');
+        drawEllipsoid(baseGray, maskId, cx + 5 * s, cy - 7 * s + step * 0.6, 1.4 * s, 1.4 * s, 152, 'skin');
+        // Helmet crown centered on top
+        drawEllipsoid(baseGray, maskId, cx, cy - 0.5 * s, 4.7 * s, 4.7 * s, 150, 'helmet');
+      }
+    }
+  }
+
+  // Generate separate lossless weapon layers for RIFLE, LMG, SMG, RPG
+  const weaponLayers = {};
+  for (const wt of ['RIFLE', 'LMG', 'SMG', 'RPG']) {
+    const wGray = createBuf(W, H);
+    const wMask = createBuf(W, H);
+    for (let r = 0; r < 5; r++) {
+      for (let c = 0; c < 6; c++) {
+        drawWeaponToPose(wGray, wMask, c * 64 * s, r * 64 * s, r, c, wt, s);
+      }
+    }
+    weaponLayers[wt] = { grayImg: wGray, maskImg: wMask };
+  }
+
+  // Also synthesize neutral Mode A flat sheets (field-gray uniform + skin + boots + crimson blood + weapon)
+  const makeFlatFromMasked = (wt) => {
+    const flat = createBuf(W, H);
+    const wLayer = wt !== 'NONE' ? weaponLayers[wt] : null;
+    const flatColorMap = {
+      cloth: [96, 98, 90],
+      helmet: [104, 106, 96],
+      webbing: [74, 68, 56],
+      skin: [176, 126, 106],
+      boots: [34, 35, 38],
+      blood: [185, 22, 18],
+      weapon_metal: [52, 56, 62],
+      weapon_furniture: [110, 68, 42],
+      patch: [150, 48, 48],
+    };
+    const composite = (gImg, mImg) => {
+      for (let i = 0; i < W * H * 4; i += 4) {
+        const a = gImg.data[i + 3];
+        if (a === 0) continue;
+        const lum = gImg.data[i] / 128;
+        // Find zone
+        let best = 'cloth';
+        let bestD = Infinity;
+        for (const [z, ref] of Object.entries(MASK_ID_COLORS)) {
+          const d = (mImg.data[i] - ref[0]) ** 2 + (mImg.data[i + 1] - ref[1]) ** 2 + (mImg.data[i + 2] - ref[2]) ** 2;
+          if (d < bestD) { bestD = d; best = z; }
+        }
+        const fc = flatColorMap[best];
+        const nr = clamp(fc[0] * lum);
+        const ng = clamp(fc[1] * lum);
+        const nb = clamp(fc[2] * lum);
+        if (a === 255 || flat.data[i + 3] === 0) {
+          flat.data[i] = nr | 0; flat.data[i + 1] = ng | 0; flat.data[i + 2] = nb | 0; flat.data[i + 3] = a;
+        } else {
+          const af = a / 255; const ia = 1 - af;
+          flat.data[i] = (nr * af + flat.data[i] * ia) | 0;
+          flat.data[i + 1] = (ng * af + flat.data[i + 1] * ia) | 0;
+          flat.data[i + 2] = (nb * af + flat.data[i + 2] * ia) | 0;
+          flat.data[i + 3] = clamp(a + flat.data[i + 3] * ia) | 0;
+        }
+      }
+    };
+    composite(baseGray, maskId);
+    if (wLayer) composite(wLayer.grayImg, wLayer.maskImg);
+    return flat;
+  };
+
+  const flatSheets = {
+    NONE: makeFlatFromMasked('NONE'),
+    RIFLE: makeFlatFromMasked('RIFLE'),
+    LMG: makeFlatFromMasked('LMG'),
+    SMG: makeFlatFromMasked('SMG'),
+    RPG: makeFlatFromMasked('RPG'),
+  };
+
+  return { scale: s, baseGray, maskId, weaponLayers, flatSheets };
+}

@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FF-Uniform-Studio — 开源通用步兵贴图工坊</title>
+  <link rel="stylesheet" href="./src/web/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="badge">MIT</span>
+      <h1>FF-Uniform-Studio</h1>
+      <span class="subtitle" data-i18n="subtitle">开源通用步兵贴图工坊 · 双管线 (扁平 / Blender 无损)</span>
+    </div>
+    <div class="top-actions">
+      <button id="btnLoadDemo1x" class="btn btn-accent" data-i18n="loadDemo1x">⚡ 加载 CC0 演示底模 (1×)</button>
+      <button id="btnLoadDemo2x" class="btn btn-ghost" data-i18n="loadDemo2x">✨ 高清演示 (2×)</button>
+      <button id="btnLang" class="btn btn-ghost">EN / 中</button>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="studio" data-i18n="tabStudio">1. 俯视图工坊</button>
+    <button class="tab" data-tab="weapon" data-i18n="tabWeapon">2. 武器差分提取</button>
+    <button class="tab" data-tab="profile" data-i18n="tabProfile">3. 侧视 16 格装配</button>
+    <button class="tab" data-tab="audit" data-i18n="tabAudit">4. Mod 贴图体检</button>
+  </nav>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- TAB 1: TOP-DOWN STUDIO -->
+  <main id="panel-studio" class="panel active">
+    <div class="studio-grid">
+      <section class="controls card">
+        <div class="section-head">
+          <h2 data-i18n="secPipeline">输入管线与底模</h2>
+          <div class="segmented" id="modeSwitch">
+            <button data-mode="masked" class="active" data-i18n="modeB">模式 B：Blender 无损</button>
+            <button data-mode="flat" data-i18n="modeA">模式 A：传统扁平</button>
+          </div>
+        </div>
+
+        <div class="row-2">
+          <label class="field">
+            <span data-i18n="unitCode">制服代号 (uniform_代号)</span>
+            <input id="unitCode" type="text" value="custom_inf" />
+          </label>
+          <label class="field">
+            <span data-i18n="activeWeapon">当前预览武器</span>
+            <select id="activeWeapon">
+              <option value="NONE">WEAPON_NONE (空手)</option>
+              <option value="RIFLE" selected>WEAPON_RIFLE (步枪)</option>
+              <option value="LMG">WEAPON_LMG (轻机枪)</option>
+              <option value="SMG">WEAPON_SMG (冲锋枪/AK)</option>
+              <option value="RPG">WEAPON_RPG (火箭筒)</option>
+            </select>
+          </label>
+        </div>
+
+        <!-- Mode B Inputs -->
+        <div id="modeBInputs" class="upload-box">
+          <div class="hint" data-i18n="modeBHint">模式 B 无损直通：上传 3D 渲染灰阶图 + 纯色 mask_id.png + 独立武器层（支持 1×/2×/4× 任意倍率）</div>
+          <div class="file-grid">
+            <label class="file-btn"><span>base_gray.png</span><input id="inBaseGray" type="file" accept="image/png" /></label>
+            <label class="file-btn"><span>mask_id.png</span><input id="inMaskId" type="file" accept="image/png" /></label>
+            <label class="file-btn"><span data-i18n="weaponGray">当前武器 gray.png</span><input id="inWeapGray" type="file" accept="image/png" /></label>
+            <label class="file-btn"><span data-i18n="weaponMask">当前武器 mask.png</span><input id="inWeapMask" type="file" accept="image/png" /></label>
+          </div>
+        </div>
+
+        <!-- Mode A Inputs -->
+        <div id="modeAInputs" class="upload-box hidden">
+          <div class="hint" data-i18n="modeAHint">模式 A 扁平自动分区：导入任意标准 6×5 扁平表（NONE 为必需，其余武器自动差分分离）</div>
+          <div class="file-grid">
+            <label class="file-btn"><span>WEAPON_NONE.png</span><input id="inFlatNone" type="file" accept="image/png" /></label>
+            <label class="file-btn"><span data-i18n="flatWeaponFile">当前武器表 .png</span><input id="inFlatWeap" type="file" accept="image/png" /></label>
+          </div>
+        </div>
+
+        <hr />
+
+        <div class="section-head">
+          <h2 data-i18n="secCamo">迷彩与涂装系统</h2>
+          <label class="btn btn-sm btn-ghost">
+            <span data-i18n="pickFromProfile">🎨 从侧视图自动吸色</span>
+            <input id="inProfileSample" type="file" accept="image/png" hidden />
+          </label>
+        </div>
+
+        <div class="row-2">
+          <label class="field">
+            <span data-i18n="camoPreset">预设迷彩</span>
+            <select id="camoPreset"></select>
+          </label>
+          <label class="field">
+            <span data-i18n="camoMode">迷彩来源</span>
+            <select id="camoMode">
+              <option value="procedural" data-i18n="camoProc">程序迷彩 (5色可调)</option>
+              <option value="texture" data-i18n="camoTex">自定义无缝迷彩 PNG</option>
+            </select>
+          </label>
+        </div>
+
+        <div id="camoProcBox">
+          <div class="row-2">
+            <label class="field">
+              <span data-i18n="camoPattern">斑块形态</span>
+              <select id="camoPattern">
+                <option value="dapple">自然斑点 / Dapple</option>
+                <option value="digital">数码像素 / Digital</option>
+                <option value="stripe">斜向条纹 / Stripe</option>
+                <option value="solid">纯色布纹 / Solid</option>
+              </select>
+            </label>
+            <label class="field">
+              <span><span data-i18n="camoScale">斑块尺度</span>: <b id="lblScale">2.2</b></span>
+              <input id="camoScale" type="range" min="1.0" max="5.0" step="0.1" value="2.2" />
+            </label>
+          </div>
+          <div class="swatches" id="swatchBox">
+            <input type="color" id="c0" value="#a68658" />
+            <input type="color" id="c1" value="#8a6c44" />
+            <input type="color" id="c2" value="#684b2d" />
+            <input type="color" id="c3" value="#62633a" />
+            <input type="color" id="c4" value="#42301e" />
+          </div>
+        </div>
+
+        <div id="camoTexBox" class="hidden">
+          <div class="row-2">
+            <label class="file-btn">
+              <span data-i18n="uploadCamoTex">上传无缝迷彩 PNG</span>
+              <input id="inCamoTex" type="file" accept="image/png" />
+            </label>
+            <label class="field">
+              <span><span data-i18n="texScale">贴图缩放</span>: <b id="lblTexScale">1.0</b></span>
+              <input id="texScale" type="range" min="0.25" max="3.0" step="0.05" value="1.0" />
+            </label>
+          </div>
+        </div>
+
+        <hr />
+
+        <h2 data-i18n="secGear">头盔 · 装具 · 肤色 · 枪械配色</h2>
+        <div class="row-2">
+          <label class="field">
+            <span><span data-i18n="helmetBoost">头盔迷彩提亮</span>: <b id="lblHelmet">1.09</b></span>
+            <input id="helmetBoost" type="range" min="0.75" max="1.35" step="0.01" value="1.09" />
+          </label>
+          <label class="field check-inline">
+            <input id="useSolidHelmet" type="checkbox" />
+            <span data-i18n="solidHelmet">纯色头盔覆盖</span>
+            <input id="helmetColor" type="color" value="#4b533b" />
+          </label>
+        </div>
+
+        <div class="row-4">
+          <label class="mini-color"><span data-i18n="webbing">装具/背心</span><input id="colWebbing" type="color" value="#6e6040" /></label>
+          <label class="mini-color"><span data-i18n="skin">肤色</span><input id="colSkin" type="color" value="#a2704c" /></label>
+          <label class="mini-color"><span data-i18n="boots">靴子</span><input id="colBoots" type="color" value="#242528" /></label>
+          <label class="mini-color"><span data-i18n="patch">臂章色</span><input id="colPatch" type="color" value="#cc3333" /></label>
+        </div>
+
+        <div class="row-2" style="margin-top:8px">
+          <label class="field">
+            <span data-i18n="weaponStyle">武器配色风格</span>
+            <select id="weaponStyle"></select>
+          </label>
+          <div class="row-2">
+            <label class="mini-color"><span data-i18n="wMetal">金属</span><input id="colWMetal" type="color" value="#2c3035" /></label>
+            <label class="mini-color"><span data-i18n="wFurn">护木/托</span><input id="colWFurn" type="color" value="#525c34" /></label>
+          </div>
+        </div>
+
+        <hr />
+
+        <div class="export-bar">
+          <button id="btnExportCurrent" class="btn btn-primary" data-i18n="exportCur">导出当前透明 PNG</button>
+          <button id="btnExportZip" class="btn btn-accent" data-i18n="exportZip">📦 一键导出全套 ZIP</button>
+          <button id="btnCopyJson" class="btn btn-ghost" data-i18n="copyJson">复制 JSON 配方</button>
+        </div>
+      </section>
+
+      <section class="preview card">
+        <div class="section-head">
+          <h2 data-i18n="liveAnim">实时战场动画预览</h2>
+          <div class="preview-tools">
+            <select id="bgSelect">
+              <option value="grass">🌿 草地 / Grass</option>
+              <option value="desert">🏜️ 荒漠 / Desert</option>
+              <option value="urban">🏙️ 城市 / Urban</option>
+              <option value="snow">❄️ 雪地 / Snow</option>
+              <option value="checker">🏁 透明棋盘 / Alpha</option>
+            </select>
+            <select id="zoomSelect">
+              <option value="2">2×</option>
+              <option value="3" selected>3×</option>
+              <option value="4">4×</option>
+            </select>
+            <button id="btnPlayPause" class="btn btn-sm btn-ghost">⏸</button>
+          </div>
+        </div>
+
+        <div class="anim-strip" id="animStrip">
+          <div class="anim-cell"><canvas id="anim0"></canvas><span data-i18n="row0">Row 0 死亡</span></div>
+          <div class="anim-cell"><canvas id="anim1"></canvas><span data-i18n="row1">Row 1 投降/受击</span></div>
+          <div class="anim-cell"><canvas id="anim2"></canvas><span data-i18n="row2">Row 2 匍匐</span></div>
+          <div class="anim-cell"><canvas id="anim3"></canvas><span data-i18n="row3">Row 3 起身/瞄准</span></div>
+          <div class="anim-cell"><canvas id="anim4"></canvas><span data-i18n="row4">Row 4 站姿行走</span></div>
+        </div>
+
+        <div class="section-head" style="margin-top:14px">
+          <h2 data-i18n="fullSheet">完整 30 帧切片表预览</h2>
+          <span id="sheetInfo" class="muted">384×320 · RGBA · 0 裁切</span>
+        </div>
+        <div class="sheet-wrap">
+          <canvas id="sheetCanvas"></canvas>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- TAB 2: WEAPON DIFF EXTRACTOR -->
+  <main id="panel-weapon" class="panel">
+    <div class="card narrow">
+      <h2 data-i18n="wExtTitle">便携武器差分提取器</h2>
+      <p class="hint" data-i18n="wExtHint">上传任意带武器的 30 帧表（WEAPON_X.png）与对应的空手表（WEAPON_NONE.png），自动抠出纯武器层与自动标注的 mask_id，可直接用于模式 A/B 武器库。</p>
+      <div class="row-3">
+        <label class="file-btn"><span>1. WEAPON_X.png</span><input id="inExtWeap" type="file" accept="image/png" /></label>
+        <label class="file-btn"><span>2. WEAPON_NONE.png</span><input id="inExtNone" type="file" accept="image/png" /></label>
+        <label class="field">
+          <span>差分阈值: <b id="lblDiffTh">38</b></span>
+          <input id="diffThresh" type="range" min="15" max="90" value="38" />
+        </label>
+      </div>
+      <div class="row-2" style="margin-top:12px">
+        <button id="btnRunExtract" class="btn btn-primary" data-i18n="runExtract">提取武器层</button>
+        <div class="export-bar">
+          <button id="btnDlWeapDiff" class="btn btn-accent" disabled>下载 weapon_diff.png</button>
+          <button id="btnDlWeapMask" class="btn btn-ghost" disabled>下载 weapon_mask.png</button>
+        </div>
+      </div>
+      <div id="extStats" class="muted" style="margin:10px 0"></div>
+      <div class="sheet-wrap"><canvas id="extCanvas"></canvas></div>
+    </div>
+  </main>
+
+  <!-- TAB 3: 16-SLOT SIDE PROFILE PACKER -->
+  <main id="panel-profile" class="panel">
+    <div class="card">
+      <div class="section-head">
+        <div>
+          <h2 data-i18n="profTitle">侧视图 16 槽位自动装配器 (1024×110)</h2>
+          <p class="hint" data-i18n="profHint">拖入任意尺寸的透明底高清单帧（如 AI 生成的 1024×1024 士兵图），自动去白边、统一身高、锁死脚底基线 Y=107，并智能填满空缺槽位，彻底杜绝二战原版底图残留。</p>
+        </div>
+        <div class="export-bar">
+          <button id="btnExportProfile" class="btn btn-accent" data-i18n="exportProf">导出 uniform_profile.png</button>
+        </div>
+      </div>
+
+      <div class="row-4" style="margin-bottom:12px">
+        <label class="field"><span>目标身高 (px): <b id="lblProfH">99</b></span><input id="profHeight" type="range" min="85" max="106" value="99" /></label>
+        <label class="field"><span>脚底基线 Y: <b id="lblProfFoot">107</b></span><input id="profFootY" type="range" min="100" max="109" value="107" /></label>
+        <label class="field check-inline"><input id="profAutoFill" type="checkbox" checked /><span data-i18n="autoFill">智能补齐未传槽位（防二战穿帮）</span></label>
+        <label class="field check-inline"><input id="profDefringe" type="checkbox" checked /><span data-i18n="defringe">自动清理半透明白边</span></label>
+      </div>
+
+      <div class="slot-grid" id="profileSlotGrid"></div>
+
+      <h3 style="margin-top:14px" data-i18n="profPreview">成品 16 格预览 (1024×110)</h3>
+      <div class="sheet-wrap"><canvas id="profileCanvas"></canvas></div>
+    </div>
+  </main>
+
+  <!-- TAB 4: MOD SPRITE AUDITOR -->
+  <main id="panel-audit" class="panel">
+    <div class="card">
+      <div class="section-head">
+        <div>
+          <h2 data-i18n="auditTitle">Mod 步兵贴图一键体检器</h2>
+          <p class="hint" data-i18n="auditHint">多选任意步兵 PNG 文件（或整批制服文件），自动核查尺寸规范、透明底、白边杂点、帧越界裁切、缺帧、常见拼写错误与重复文件。</p>
+        </div>
+        <label class="btn btn-primary">
+          <span data-i18n="selectAuditFiles">📂 选择 PNG 批量体检</span>
+          <input id="inAuditFiles" type="file" accept="image/png" multiple hidden />
+        </label>
+      </div>
+      <div id="auditSummary" class="audit-summary"></div>
+      <div id="auditTableWrap"></div>
+    </div>
+  </main>
+
+  <script type="module" src="./src/web/app.js"></script>
+</body>
+</html>

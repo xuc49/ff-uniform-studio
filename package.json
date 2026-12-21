@@ -1,0 +1,23 @@
+{
+  "name": "ff-uniform-studio",
+  "version": "0.1.0",
+  "description": "Open-source universal infantry sprite studio, packer, and auditor for Firefight (交战) mods. Supports both flat legacy templates and Blender grayscale + mask_id lossless pipelines.",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "demo": "node cli/gen-demo.js",
+    "build": "node cli/build.js",
+    "extract-weapon": "node cli/extract-weapon.js",
+    "audit": "node cli/audit.js",
+    "test": "node cli/test.js"
+  },
+  "keywords": [
+    "firefight",
+    "modding",
+    "sprite-sheet",
+    "infantry",
+    "pixel-art",
+    "camouflage",
+    "gamedev"
+  ]
+}

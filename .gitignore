@@ -1,0 +1,10 @@
+# Local user templates & third-party assets (never commit copyrighted sprites!)
+local_templates/
+local_units/
+dist/
+*.apk
+*.aPk
+*.APK
+*.zip
+.DS_Store
+node_modules/
