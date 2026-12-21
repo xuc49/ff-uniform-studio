@@ -180,9 +180,9 @@ export function generateCC0DemoTemplate(scale = 1) {
             drawEllipsoid(baseGray, maskId, cx + Math.cos(ang) * dist, cy + Math.sin(ang) * dist * 1.2, (2.2 + (b % 2)) * s, (2.4 + (b % 2)) * s, 115, 'blood');
           }
         }
-        // Fallen legs & boots
-        drawCapsule(baseGray, maskId, cx - 3 * s, cy + 4 * s, cx - 4 * s, cy + 16 * s, 2.3 * s, 128, 'cloth');
-        drawCapsule(baseGray, maskId, cx + 3 * s, cy + 4 * s, cx + 4 * s, cy + 16 * s, 2.3 * s, 128, 'cloth');
+        // Fallen legs & boots (tagged as 'pants' so jacket/pants split works out of the box!)
+        drawCapsule(baseGray, maskId, cx - 3 * s, cy + 4 * s, cx - 4 * s, cy + 16 * s, 2.3 * s, 128, 'pants');
+        drawCapsule(baseGray, maskId, cx + 3 * s, cy + 4 * s, cx + 4 * s, cy + 16 * s, 2.3 * s, 128, 'pants');
         drawEllipsoid(baseGray, maskId, cx - 4 * s, cy + 18 * s, 2.2 * s, 2.6 * s, 55, 'boots');
         drawEllipsoid(baseGray, maskId, cx + 4 * s, cy + 18 * s, 2.2 * s, 2.6 * s, 55, 'boots');
         // Torso + webbing
@@ -199,8 +199,8 @@ export function generateCC0DemoTemplate(scale = 1) {
       } else if (r === 1) {
         // Row 1: Surrender / stunned arms raised
         const sway = Math.sin(phase) * 1.4 * s;
-        drawCapsule(baseGray, maskId, cx - 3 * s, cy + 4 * s, cx - 5 * s, cy + 15 * s, 2.2 * s, 128, 'cloth');
-        drawCapsule(baseGray, maskId, cx + 3 * s, cy + 4 * s, cx + 5 * s, cy + 15 * s, 2.2 * s, 128, 'cloth');
+        drawCapsule(baseGray, maskId, cx - 3 * s, cy + 4 * s, cx - 5 * s, cy + 15 * s, 2.2 * s, 128, 'pants');
+        drawCapsule(baseGray, maskId, cx + 3 * s, cy + 4 * s, cx + 5 * s, cy + 15 * s, 2.2 * s, 128, 'pants');
         drawEllipsoid(baseGray, maskId, cx - 5.5 * s, cy + 17 * s, 2.1 * s, 2.5 * s, 55, 'boots');
         drawEllipsoid(baseGray, maskId, cx + 5.5 * s, cy + 17 * s, 2.1 * s, 2.5 * s, 55, 'boots');
         drawEllipsoid(baseGray, maskId, cx, cy, 5.8 * s, 6.8 * s, 134, 'cloth');
@@ -213,8 +213,8 @@ export function generateCC0DemoTemplate(scale = 1) {
         drawEllipsoid(baseGray, maskId, cx, cy - 7.5 * s, 4.3 * s, 4.4 * s, 146, 'helmet');
       } else if (r === 2) {
         // Row 2: Prone crawling cycle
-        drawCapsule(baseGray, maskId, cx - 2.8 * s, cy + 4 * s, cx - 3.5 * s, cy + 15 * s + stride * 0.6, 2.2 * s, 128, 'cloth');
-        drawCapsule(baseGray, maskId, cx + 2.8 * s, cy + 4 * s, cx + 3.5 * s, cy + 15 * s - stride * 0.6, 2.2 * s, 128, 'cloth');
+        drawCapsule(baseGray, maskId, cx - 2.8 * s, cy + 4 * s, cx - 3.5 * s, cy + 15 * s + stride * 0.6, 2.2 * s, 128, 'pants');
+        drawCapsule(baseGray, maskId, cx + 2.8 * s, cy + 4 * s, cx + 3.5 * s, cy + 15 * s - stride * 0.6, 2.2 * s, 128, 'pants');
         drawEllipsoid(baseGray, maskId, cx - 3.5 * s, cy + 17 * s + stride * 0.6, 2.0 * s, 2.6 * s, 55, 'boots');
         drawEllipsoid(baseGray, maskId, cx + 3.5 * s, cy + 17 * s - stride * 0.6, 2.0 * s, 2.6 * s, 55, 'boots');
         drawEllipsoid(baseGray, maskId, cx, cy, 5.6 * s, 7.2 * s, 134, 'cloth');
@@ -229,8 +229,8 @@ export function generateCC0DemoTemplate(scale = 1) {
         // Row 3: Prone -> Kneeling -> Standing transition (cols 0..5 progressively shorter body length from top-down!)
         const tuck = c / 5; // 0 = prone, 1 = upright
         const legLen = (15 - tuck * 11) * s;
-        drawCapsule(baseGray, maskId, cx - 2.6 * s, cy + 2 * s, cx - 3 * s, cy + 2 * s + legLen, 2.1 * s, 128, 'cloth');
-        drawCapsule(baseGray, maskId, cx + 2.6 * s, cy + 2 * s, cx + 3 * s, cy + 2 * s + legLen, 2.1 * s, 128, 'cloth');
+        drawCapsule(baseGray, maskId, cx - 2.6 * s, cy + 2 * s, cx - 3 * s, cy + 2 * s + legLen, 2.1 * s, 128, 'pants');
+        drawCapsule(baseGray, maskId, cx + 2.6 * s, cy + 2 * s, cx + 3 * s, cy + 2 * s + legLen, 2.1 * s, 128, 'pants');
         if (legLen > 4 * s) {
           drawEllipsoid(baseGray, maskId, cx - 3 * s, cy + 3.5 * s + legLen, 2.0 * s, 2.2 * s, 55, 'boots');
           drawEllipsoid(baseGray, maskId, cx + 3 * s, cy + 3.5 * s + legLen, 2.0 * s, 2.2 * s, 55, 'boots');
@@ -276,12 +276,37 @@ export function generateCC0DemoTemplate(scale = 1) {
     weaponLayers[wt] = { grayImg: wGray, maskImg: wMask };
   }
 
+  // Generate optional CC0 swappable headgear overlays (boonie hat, peaked cap, beret)
+  const headgearLayers = {};
+  for (const hg of ['boonie', 'beret', 'conical']) {
+    const hGray = createBuf(W, H);
+    const hMask = createBuf(W, H);
+    for (let r = 0; r < 5; r++) {
+      for (let c = 0; c < 6; c++) {
+        const cx = c * 64 * s + 32 * s;
+        const cy = r * 64 * s + 32 * s;
+        const hy = r === 0 ? cy - 9 * s : r === 1 ? cy - 7.5 * s : r === 2 ? cy - 7 * s : r === 3 ? cy - (4 - (c / 5) * 3.5) * s : cy - 0.5 * s;
+        if (hg === 'boonie') {
+          drawEllipsoid(hGray, hMask, cx, hy, 6.8 * s, 6.5 * s, 128, 'helmet');
+          drawEllipsoid(hGray, hMask, cx, hy, 4.3 * s, 4.3 * s, 152, 'helmet');
+        } else if (hg === 'beret') {
+          drawEllipsoid(hGray, hMask, cx + 0.8 * s, hy, 5.2 * s, 4.5 * s, 146, 'patch', 0.25);
+        } else if (hg === 'conical') {
+          drawEllipsoid(hGray, hMask, cx, hy, 7.6 * s, 7.6 * s, 156, 'webbing');
+          drawEllipsoid(hGray, hMask, cx, hy, 2.6 * s, 2.6 * s, 178, 'webbing');
+        }
+      }
+    }
+    headgearLayers[hg] = { grayImg: hGray, maskImg: hMask };
+  }
+
   // Also synthesize neutral Mode A flat sheets (field-gray uniform + skin + boots + crimson blood + weapon)
   const makeFlatFromMasked = (wt) => {
     const flat = createBuf(W, H);
     const wLayer = wt !== 'NONE' ? weaponLayers[wt] : null;
     const flatColorMap = {
       cloth: [96, 98, 90],
+      pants: [96, 98, 90],
       helmet: [104, 106, 96],
       webbing: [74, 68, 56],
       skin: [176, 126, 106],
@@ -331,5 +356,5 @@ export function generateCC0DemoTemplate(scale = 1) {
     RPG: makeFlatFromMasked('RPG'),
   };
 
-  return { scale: s, baseGray, maskId, weaponLayers, flatSheets };
+  return { scale: s, baseGray, maskId, weaponLayers, headgearLayers, flatSheets };
 }

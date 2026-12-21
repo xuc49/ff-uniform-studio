@@ -9,7 +9,7 @@
 <body>
   <header class="topbar">
     <div class="brand">
-      <span class="badge">MIT</span>
+      <span class="badge">MIT v0.2</span>
       <h1>FF-Uniform-Studio</h1>
       <span class="subtitle" data-i18n="subtitle">开源通用步兵贴图工坊 · 双管线 (扁平 / Blender 无损)</span>
     </div>
@@ -48,14 +48,22 @@
           </label>
           <label class="field">
             <span data-i18n="activeWeapon">当前预览武器</span>
-            <select id="activeWeapon">
-              <option value="NONE">WEAPON_NONE (空手)</option>
-              <option value="RIFLE" selected>WEAPON_RIFLE (步枪)</option>
-              <option value="LMG">WEAPON_LMG (轻机枪)</option>
-              <option value="SMG">WEAPON_SMG (冲锋枪/AK)</option>
-              <option value="RPG">WEAPON_RPG (火箭筒)</option>
-            </select>
+            <div class="inline-add">
+              <select id="activeWeapon">
+                <option value="NONE">WEAPON_NONE (空手)</option>
+                <option value="RIFLE" selected>WEAPON_RIFLE (步枪)</option>
+                <option value="LMG">WEAPON_LMG (轻机枪)</option>
+                <option value="SMG">WEAPON_SMG (冲锋枪/AK)</option>
+                <option value="RPG">WEAPON_RPG (火箭筒)</option>
+              </select>
+              <button id="btnAddWeapon" class="btn btn-sm btn-ghost" title="新增自定义武器代号">+</button>
+            </div>
           </label>
+        </div>
+
+        <div id="customWeaponRow" class="row-2 hidden" style="margin-top:6px">
+          <input id="inCustomWeaponName" type="text" placeholder="如 RIFLE_TYPE_95 / RPG_AT4" />
+          <button id="btnConfirmWeapon" class="btn btn-sm btn-primary" data-i18n="confirmAddWeap">添加武器槽</button>
         </div>
 
         <!-- Mode B Inputs -->
@@ -71,10 +79,11 @@
 
         <!-- Mode A Inputs -->
         <div id="modeAInputs" class="upload-box hidden">
-          <div class="hint" data-i18n="modeAHint">模式 A 扁平自动分区：导入任意标准 6×5 扁平表（NONE 为必需，其余武器自动差分分离）</div>
+          <div class="hint" data-i18n="modeAHint">模式 A 扁平自动分区：导入任意标准 6×5 扁平表（NONE 为必需，其余武器自动差分分离；支持全 5 行头盔识别或上传可选头盔遮罩）</div>
           <div class="file-grid">
             <label class="file-btn"><span>WEAPON_NONE.png</span><input id="inFlatNone" type="file" accept="image/png" /></label>
             <label class="file-btn"><span data-i18n="flatWeaponFile">当前武器表 .png</span><input id="inFlatWeap" type="file" accept="image/png" /></label>
+            <label class="file-btn"><span data-i18n="flatHelmetMask">可选 helmet_mask.png</span><input id="inFlatHelmetMask" type="file" accept="image/png" /></label>
           </div>
         </div>
 
@@ -142,7 +151,7 @@
 
         <hr />
 
-        <h2 data-i18n="secGear">头盔 · 装具 · 肤色 · 枪械配色</h2>
+        <h2 data-i18n="secGear">头盔 · 帽饰 · 上下装 · 装具 · 枪械（按武器独立配色）</h2>
         <div class="row-2">
           <label class="field">
             <span><span data-i18n="helmetBoost">头盔迷彩提亮</span>: <b id="lblHelmet">1.09</b></span>
@@ -155,16 +164,39 @@
           </label>
         </div>
 
-        <div class="row-4">
+        <div class="row-2" style="margin-top:6px">
+          <label class="field">
+            <span data-i18n="headgearPreset">帽饰叠加层</span>
+            <select id="headgearSelect">
+              <option value="none" data-i18n="hgNone">默认底模头盔</option>
+              <option value="boonie" data-i18n="hgBoonie">奔尼帽 / Boonie (演示)</option>
+              <option value="beret" data-i18n="hgBeret">贝雷帽 / Beret (吃臂章色)</option>
+              <option value="conical" data-i18n="hgConical">斗笠 / Conical (吃装具色)</option>
+              <option value="custom" data-i18n="hgCustom">自定义上传帽饰 PNG</option>
+            </select>
+          </label>
+          <label class="field check-inline">
+            <input id="useSolidPants" type="checkbox" />
+            <span data-i18n="solidPants">裤子独立纯色</span>
+            <input id="pantsColor" type="color" value="#3d4958" />
+          </label>
+        </div>
+
+        <div id="customHeadgearBox" class="file-grid hidden" style="margin-top:6px">
+          <label class="file-btn"><span>headgear_gray.png</span><input id="inHgGray" type="file" accept="image/png" /></label>
+          <label class="file-btn"><span>headgear_mask.png</span><input id="inHgMask" type="file" accept="image/png" /></label>
+        </div>
+
+        <div class="row-4" style="margin-top:8px">
           <label class="mini-color"><span data-i18n="webbing">装具/背心</span><input id="colWebbing" type="color" value="#6e6040" /></label>
           <label class="mini-color"><span data-i18n="skin">肤色</span><input id="colSkin" type="color" value="#a2704c" /></label>
           <label class="mini-color"><span data-i18n="boots">靴子</span><input id="colBoots" type="color" value="#242528" /></label>
-          <label class="mini-color"><span data-i18n="patch">臂章色</span><input id="colPatch" type="color" value="#cc3333" /></label>
+          <label class="mini-color"><span data-i18n="patch">臂章/贝雷色</span><input id="colPatch" type="color" value="#cc3333" /></label>
         </div>
 
         <div class="row-2" style="margin-top:8px">
           <label class="field">
-            <span data-i18n="weaponStyle">武器配色风格</span>
+            <span><span data-i18n="weaponStyle">当前武器配色</span> (<b id="lblWeapTarget">RIFLE</b>)</span>
             <select id="weaponStyle"></select>
           </label>
           <div class="row-2">
@@ -237,7 +269,8 @@
       <div class="row-2" style="margin-top:12px">
         <button id="btnRunExtract" class="btn btn-primary" data-i18n="runExtract">提取武器层</button>
         <div class="export-bar">
-          <button id="btnDlWeapDiff" class="btn btn-accent" disabled>下载 weapon_diff.png</button>
+          <button id="btnSendToStudio" class="btn btn-accent" disabled data-i18n="sendToStudio">→ 送入工坊预览</button>
+          <button id="btnDlWeapDiff" class="btn btn-ghost" disabled>下载 weapon_diff.png</button>
           <button id="btnDlWeapMask" class="btn btn-ghost" disabled>下载 weapon_mask.png</button>
         </div>
       </div>
@@ -255,15 +288,24 @@
           <p class="hint" data-i18n="profHint">拖入任意尺寸的透明底高清单帧（如 AI 生成的 1024×1024 士兵图），自动去白边、统一身高、锁死脚底基线 Y=107，并智能填满空缺槽位，彻底杜绝二战原版底图残留。</p>
         </div>
         <div class="export-bar">
+          <label class="btn btn-ghost">
+            <span data-i18n="importStrip">✂️ 导入已有 16 格图拆解</span>
+            <input id="inSplitStrip" type="file" accept="image/png" hidden />
+          </label>
+          <button id="btnClearSlots" class="btn btn-ghost" data-i18n="clearSlots">清空全部</button>
           <button id="btnExportProfile" class="btn btn-accent" data-i18n="exportProf">导出 uniform_profile.png</button>
         </div>
       </div>
 
-      <div class="row-4" style="margin-bottom:12px">
+      <div class="row-4" style="margin-bottom:8px">
         <label class="field"><span>目标身高 (px): <b id="lblProfH">99</b></span><input id="profHeight" type="range" min="85" max="106" value="99" /></label>
         <label class="field"><span>脚底基线 Y: <b id="lblProfFoot">107</b></span><input id="profFootY" type="range" min="100" max="109" value="107" /></label>
         <label class="field check-inline"><input id="profAutoFill" type="checkbox" checked /><span data-i18n="autoFill">智能补齐未传槽位（防二战穿帮）</span></label>
         <label class="field check-inline"><input id="profDefringe" type="checkbox" checked /><span data-i18n="defringe">自动清理半透明白边</span></label>
+      </div>
+      <div class="row-2" style="margin-bottom:12px">
+        <label class="field check-inline" style="padding-top:4px"><input id="profRemoveBg" type="checkbox" checked /><span data-i18n="removeBg">✨ 自动魔棒抠除纯色底（适合 AI 生图/截图单帧）</span></label>
+        <label class="field"><span><span data-i18n="bgTol">抠底容差</span>: <b id="lblBgTol">36</b></span><input id="profBgTol" type="range" min="10" max="85" value="36" /></label>
       </div>
 
       <div class="slot-grid" id="profileSlotGrid"></div>
@@ -279,14 +321,21 @@
       <div class="section-head">
         <div>
           <h2 data-i18n="auditTitle">Mod 步兵贴图一键体检器</h2>
-          <p class="hint" data-i18n="auditHint">多选任意步兵 PNG 文件（或整批制服文件），自动核查尺寸规范、透明底、白边杂点、帧越界裁切、缺帧、常见拼写错误与重复文件。</p>
+          <p class="hint" data-i18n="auditHint">支持多选 PNG 或直接选整个 Mod/Uniforms 目录（若同时包含 Data/*.txt，将自动联动检查缺图引用与未引用死图）。</p>
         </div>
-        <label class="btn btn-primary">
-          <span data-i18n="selectAuditFiles">📂 选择 PNG 批量体检</span>
-          <input id="inAuditFiles" type="file" accept="image/png" multiple hidden />
-        </label>
+        <div class="export-bar">
+          <label class="btn btn-primary">
+            <span data-i18n="selectAuditFiles">📂 选择 PNG / TXT 体检</span>
+            <input id="inAuditFiles" type="file" accept="image/png,.txt" multiple hidden />
+          </label>
+          <label class="btn btn-accent">
+            <span data-i18n="selectAuditDir">📁 整目录一键体检</span>
+            <input id="inAuditDir" type="file" webkitdirectory directory multiple hidden />
+          </label>
+        </div>
       </div>
       <div id="auditSummary" class="audit-summary"></div>
+      <div id="auditRefWrap" style="margin-bottom:12px"></div>
       <div id="auditTableWrap"></div>
     </div>
   </main>

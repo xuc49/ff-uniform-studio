@@ -158,3 +158,113 @@ export function auditBatch(entries) {
     reports,
   };
 }
+
+/**
+ * Cross-reference audit between Mod/Data/*.txt files and Uniforms PNG paths!
+ * Catches missing <uniform> folders, missing WEAPON_NONE / WEAPON_RIFLE / uniform_profile,
+ * missing <uniform_profile> / <uniform_game> files (e.g. forgotten ".png"), and unused orphan assets.
+ * @param {Array<{ name: string, text: string }>} txtEntries
+ * @param {string[]} pngPaths - relative paths under Uniforms/ (e.g. "uniform_pak/uniform_profile_pak.png" or "01p.png")
+ */
+export function auditModReferences(txtEntries, pngPaths) {
+  const normPngs = pngPaths.map((p) => p.replace(/\\/g, '/').replace(/^.*Uniforms\//i, ''));
+  const pngSet = new Set(normPngs);
+  const pngLower = new Map(normPngs.map((p) => [p.toLowerCase(), p]));
+  const folders = new Map(); // folderName => Set(fileNames)
+
+  for (const p of normPngs) {
+    const slash = p.indexOf('/');
+    if (slash > 0) {
+      const fn = p.slice(0, slash);
+      const sub = p.slice(slash + 1);
+      if (!folders.has(fn)) folders.set(fn, new Set());
+      folders.get(fn).add(sub);
+    }
+  }
+
+  const folderLower = new Map([...folders.keys()].map((k) => [k.toLowerCase(), k]));
+  const refs = { uniform: new Map(), uniform_profile: new Map(), uniform_game: new Map(), uniform_ranks: new Map() };
+
+  for (const entry of txtEntries || []) {
+    for (const tag of Object.keys(refs)) {
+      const re = new RegExp(`<${tag}>([^<\\r\\n]+)</${tag}>`, 'gi');
+      let m;
+      while ((m = re.exec(entry.text)) !== null) {
+        const val = m[1].trim();
+        if (!refs[tag].has(val)) refs[tag].set(val, []);
+        refs[tag].get(val).push(entry.name);
+      }
+    }
+  }
+
+  const issues = [];
+  const usedFoldersLower = new Set();
+  const usedFilesLower = new Set();
+
+  // Check <uniform> folders and essential files inside
+  for (const [code, users] of refs.uniform.entries()) {
+    const expectedFolder = `uniform_${code}`;
+    usedFoldersLower.add(expectedFolder.toLowerCase());
+    if (!folders.has(expectedFolder)) {
+      if (folderLower.has(expectedFolder.toLowerCase())) {
+        issues.push({
+          level: 'warn',
+          code: 'CASE_MISMATCH',
+          msg: `<uniform>${code}</uniform> 大小写不匹配（实际为 ${folderLower.get(expectedFolder.toLowerCase())}），影响 ${users.length} 个编制`,
+        });
+      } else {
+        issues.push({
+          level: 'error',
+          code: 'MISSING_UNIFORM_FOLDER',
+          msg: `缺失制服目录 ${expectedFolder}/（被 ${users.slice(0, 3).join(', ')} 等 ${users.length} 个编制引用）`,
+        });
+      }
+      continue;
+    }
+    const sub = folders.get(expectedFolder);
+    const hasProf = [...sub].some((f) => f.startsWith(`uniform_profile_${code}`));
+    const hasNone = sub.has(`uniform_game_${code}_WEAPON_NONE.png`);
+    const hasRifle = sub.has(`uniform_game_${code}_WEAPON_RIFLE.png`);
+    if (!hasProf) issues.push({ level: 'error', code: 'MISSING_PROFILE', msg: `${expectedFolder}/ 缺少 uniform_profile_${code}.png` });
+    if (!hasNone) issues.push({ level: 'warn', code: 'MISSING_NONE', msg: `${expectedFolder}/ 缺少 uniform_game_${code}_WEAPON_NONE.png` });
+    if (!hasRifle) issues.push({ level: 'warn', code: 'MISSING_RIFLE', msg: `${expectedFolder}/ 缺少 uniform_game_${code}_WEAPON_RIFLE.png` });
+  }
+
+  // Check root legacy refs (<uniform_profile>, <uniform_game>, <uniform_ranks>)
+  for (const tag of ['uniform_profile', 'uniform_game', 'uniform_ranks']) {
+    for (const [fn, users] of refs[tag].entries()) {
+      usedFilesLower.add(fn.toLowerCase());
+      if (!pngSet.has(fn)) {
+        const withPng = `${fn}.png`;
+        if (pngSet.has(withPng)) {
+          issues.push({
+            level: 'error',
+            code: 'MISSING_EXT',
+            msg: `<${tag}>${fn}</${tag}> 漏写 .png 后缀（实际文件为 ${withPng}，影响 ${users.slice(0, 2).join(', ')}）`,
+          });
+          usedFilesLower.add(withPng.toLowerCase());
+        } else if (pngLower.has(fn.toLowerCase())) {
+          issues.push({ level: 'warn', code: 'CASE_MISMATCH', msg: `<${tag}>${fn}</${tag}> 大小写不匹配` });
+        } else {
+          issues.push({
+            level: 'error',
+            code: 'MISSING_FILE',
+            msg: `<${tag}>${fn}</${tag}> 文件不存在（影响 ${users.slice(0, 2).join(', ')} 等 ${users.length} 个编制）`,
+          });
+        }
+      }
+    }
+  }
+
+  // Detect orphan folders & root files
+  const orphanFolders = [...folders.keys()].filter((f) => !usedFoldersLower.has(f.toLowerCase()));
+  const orphanRoots = normPngs.filter((p) => !p.includes('/') && !usedFilesLower.has(p.toLowerCase()));
+
+  return {
+    txtCount: (txtEntries || []).length,
+    referencedUniforms: refs.uniform.size,
+    issues,
+    orphanFolders,
+    orphanRoots,
+  };
+}

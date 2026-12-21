@@ -44,7 +44,8 @@ export const WEAPON_STYLES = {
  * Exact pure colors recommended; generous Euclidean tolerance handles minor anti-aliasing.
  */
 export const MASK_ID_COLORS = {
-  cloth:            [255, 0,   0],   // #FF0000 - Uniform jacket & trousers
+  cloth:            [255, 0,   0],   // #FF0000 - Uniform jacket / tunic
+  pants:            [0,   128, 255], // #0080FF - Uniform trousers / pants (independent or inherits camo)
   helmet:           [0,   255, 0],   // #00FF00 - Helmet / headgear cover
   webbing:          [0,   0,   255], // #0000FF - Vest, H-harness, belt, pouches
   skin:             [255, 255, 0],   // #FFFF00 - Face, neck, hands
@@ -166,6 +167,11 @@ function shadeZone({ zone, lum, medLum, origR, origG, origB, lx, ly, camoSample,
       const lRel = clamp(Math.pow(lum / Math.max(medLum, 0.22), 0.88), 0.45, 1.38);
       return [clamp(camo[0] * lRel), clamp(camo[1] * lRel), clamp(camo[2] * lRel)];
     }
+    case 'pants': {
+      const base = palette.pantsColor || camoSample(lx / scaleFactor, ly / scaleFactor, false);
+      const lRel = clamp(Math.pow(lum / Math.max(medLum, 0.22), 0.88), 0.45, 1.36);
+      return [clamp(base[0] * lRel), clamp(base[1] * lRel), clamp(base[2] * lRel)];
+    }
     case 'cloth':
     default: {
       const camo = camoSample(lx / scaleFactor, ly / scaleFactor, false);
@@ -182,10 +188,99 @@ function buildPalette(cfg = {}, scaleFactor = 1) {
     boots: hexToRgb(cfg.boots || '#242528'),
     skin: hexToRgb(cfg.skin || '#a87452'),
     patch: hexToRgb(cfg.patch || '#cc3333'),
+    pantsColor: cfg.pantsColor ? hexToRgb(cfg.pantsColor) : null,
     weaponMetal: hexToRgb(cfg.weaponMetal || wStyle.metal),
     weaponFurniture: hexToRgb(cfg.weaponFurniture || wStyle.furniture),
     scaleFactor,
   };
+}
+
+/**
+ * Estimate head/helmet center (hx, hy) and radius for Mode A flat templates across ALL 5 rows!
+ * Uses dense central-column cloth/skin scanning so Row 0..3 prone/fallen/crawling heads are found accurately.
+ */
+function detectFlatHeadAnchor(refImg, r, c, cellW, cellH, cx, cy, scaleFactor) {
+  const w = refImg.width;
+  if (r === 4) {
+    return { hx: cx, hy: cy - 0.5 * scaleFactor, rad: 5.6 * scaleFactor };
+  }
+  // Scan narrow central strip around cx to find the topmost dense body/helmet pixels (ignores outstretched hands/arms)
+  const halfBand = Math.max(3, Math.round(3.6 * scaleFactor));
+  let topY = -1;
+  for (let dy = 0; dy < cellH; dy++) {
+    let solidCnt = 0;
+    for (let dx = Math.max(0, Math.round(cx - halfBand)); dx <= Math.min(cellW - 1, Math.round(cx + halfBand)); dx++) {
+      const idx = ((r * cellH + dy) * w + (c * cellW + dx)) * 4;
+      const a = refImg.data[idx + 3];
+      if (a < 140) continue;
+      // Ignore red blood splatter in Row 0
+      const R = refImg.data[idx], G = refImg.data[idx + 1], B = refImg.data[idx + 2];
+      const [h, s] = rgbToHsv(R, G, B);
+      if (r === 0 && (h < 20 || h > 335) && s > 0.36 && R - G > 14) continue;
+      solidCnt++;
+    }
+    if (solidCnt >= Math.max(2, Math.round(2.5 * scaleFactor))) {
+      topY = dy;
+      break;
+    }
+  }
+  if (topY < 0) return { hx: cx, hy: cy - 6 * scaleFactor, rad: 4.8 * scaleFactor };
+  // Helmet center sits ~4.5*s below topmost head edge; radius ~4.8*s
+  const headOffset = r === 3 ? (4.4 - (c / 5) * 0.4) * scaleFactor : 4.5 * scaleFactor;
+  return { hx: cx, hy: topY + headOffset, rad: 4.9 * scaleFactor };
+}
+
+/**
+ * Shared overlay compositor for optional headgear / weapon layers (Mode A & Mode B)
+ */
+function compositeMaskedOverlay({ overlay, dest, w, h, cols, rows, cents, camoSample, palette, defaultZone = 'weapon_metal', medLum = 0.50 }) {
+  if (!overlay || !overlay.grayImg) return;
+  const cellW = Math.floor(w / cols);
+  const cellH = Math.floor(h / rows);
+  const { grayImg, maskImg } = overlay;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const [cx, cy] = cents[r * cols + c];
+      for (let dy = 0; dy < cellH; dy++) {
+        for (let dx = 0; dx < cellW; dx++) {
+          const idx = ((r * cellH + dy) * w + (c * cellW + dx)) * 4;
+          const A = grayImg.data[idx + 3];
+          if (A === 0) continue;
+          const R = grayImg.data[idx], G = grayImg.data[idx + 1], B = grayImg.data[idx + 2];
+          const lum = luminance(R, G, B);
+          let zone = defaultZone;
+          if (maskImg && maskImg.data[idx + 3] >= 8) {
+            zone = classifyMaskIdPixel(maskImg.data[idx], maskImg.data[idx + 1], maskImg.data[idx + 2], maskImg.data[idx + 3]);
+          }
+          const [nr, ng, nb] = shadeZone({
+            zone,
+            lum,
+            medLum,
+            origR: R,
+            origG: G,
+            origB: B,
+            lx: dx - cx,
+            ly: dy - cy,
+            camoSample,
+            palette,
+          });
+          if (A === 255 || dest[idx + 3] === 0) {
+            dest[idx] = nr | 0;
+            dest[idx + 1] = ng | 0;
+            dest[idx + 2] = nb | 0;
+            dest[idx + 3] = A;
+          } else {
+            const af = A / 255;
+            const ia = 1 - af;
+            dest[idx] = (nr * af + dest[idx] * ia) | 0;
+            dest[idx + 1] = (ng * af + dest[idx + 1] * ia) | 0;
+            dest[idx + 2] = (nb * af + dest[idx + 2] * ia) | 0;
+            dest[idx + 3] = clamp(A + dest[idx + 3] * ia) | 0;
+          }
+        }
+      }
+    }
+  }
 }
 
 /**
@@ -238,7 +333,7 @@ function classifyFlatPixel(r, g, b, a, isWeaponDiff, row, opts = {}) {
  *   - webbing, boots, skin, patch, weaponStyle, weaponMetal, weaponFurniture
  *   - flatOptions?: { bootThresh, splitFurnitureByLum }
  */
-export function redressFlat({ targetImg, noneImg, isUnarmed = false, camo = {}, ...cfg }) {
+export function redressFlat({ targetImg, noneImg, isUnarmed = false, helmetMask = null, headgearLayer = null, camo = {}, ...cfg }) {
   const cols = 6;
   const rows = 5;
   const w = targetImg.width;
@@ -257,6 +352,7 @@ export function redressFlat({ targetImg, noneImg, isUnarmed = false, camo = {}, 
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       const [cx, cy] = cents[r * cols + c];
+      const headAnchor = detectFlatHeadAnchor(refImg, r, c, cellW, cellH, cx, cy, scaleFactor);
       const wMask = new Uint8Array(cellW * cellH);
 
       if (!isUnarmed && noneImg && noneImg !== targetImg) {
@@ -315,9 +411,16 @@ export function redressFlat({ targetImg, noneImg, isUnarmed = false, camo = {}, 
           let zone = classifyFlatPixel(R, G, B, A, isW, r, flatOpts);
           const lx = dx - cx;
           const ly = dy - cy;
-          // Heuristic helmet hint for flat templates in standing row (row 4)
-          if (zone === 'cloth' && r === 4 && Math.hypot(lx, ly) < 6.5 * scaleFactor) {
-            zone = 'helmet';
+          // Helmet detection across ALL 5 rows (explicit optional helmetMask OR adaptive head anchor)
+          if (zone === 'cloth') {
+            if (helmetMask && helmetMask.width === w && helmetMask.height === h) {
+              if (helmetMask.data[idx + 3] > 60 && helmetMask.data[idx + 1] > 140) zone = 'helmet';
+            } else if (Math.hypot(dx - headAnchor.hx, dy - headAnchor.hy) < headAnchor.rad) {
+              zone = 'helmet';
+            } else if (palette.pantsColor && r < 4 && dy > cy + 3.5 * scaleFactor) {
+              // Lower legs in prone/fallen/surrender rows support pantsColor override in Mode A too
+              zone = 'pants';
+            }
           }
           const lum = luminance(R, G, B);
           const [nr, ng, nb] = shadeZone({
@@ -340,15 +443,30 @@ export function redressFlat({ targetImg, noneImg, isUnarmed = false, camo = {}, 
       }
     }
   }
+  if (headgearLayer && headgearLayer.grayImg) {
+    compositeMaskedOverlay({
+      overlay: headgearLayer,
+      dest: out,
+      w,
+      h,
+      cols,
+      rows,
+      cents,
+      camoSample,
+      palette,
+      defaultZone: 'helmet',
+      medLum: 0.52,
+    });
+  }
   return { width: w, height: h, data: out };
 }
 
 /**
  * PIPELINE B: Lossless Blender / 3D Rendered Mode
  * Takes exact base_gray.png (3D shaded grayscale RGBA) + mask_id.png (pure Color-ID zones)
- * + optional weaponLayer ({ grayImg, maskImg? }) composited cleanly on top!
+ * + optional headgearLayer ({ grayImg, maskImg? }) + optional weaponLayer ({ grayImg, maskImg? })!
  */
-export function redressMasked({ baseGray, maskId, weaponLayer = null, camo = {}, ...cfg }) {
+export function redressMasked({ baseGray, maskId, headgearLayer = null, weaponLayer = null, camo = {}, ...cfg }) {
   const cols = 6;
   const rows = 5;
   const w = baseGray.width;
@@ -437,6 +555,22 @@ export function redressMasked({ baseGray, maskId, weaponLayer = null, camo = {},
   };
 
   renderLayer(baseGray, maskId, out, false);
+
+  if (headgearLayer && headgearLayer.grayImg) {
+    compositeMaskedOverlay({
+      overlay: headgearLayer,
+      dest: out,
+      w,
+      h,
+      cols,
+      rows,
+      cents,
+      camoSample,
+      palette,
+      defaultZone: 'helmet',
+      medLum: 0.52,
+    });
+  }
 
   if (weaponLayer && weaponLayer.grayImg) {
     renderLayer(weaponLayer.grayImg, weaponLayer.maskImg || null, out, true);

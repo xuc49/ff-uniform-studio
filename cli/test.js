@@ -7,8 +7,8 @@ import { generateCC0DemoTemplate } from '../src/core/demo-template.js';
 import { CAMO_PRESETS, extractPaletteFromProfile } from '../src/core/camo.js';
 import { redressFlat, redressMasked } from '../src/core/redress.js';
 import { extractWeaponDiff, applyWeaponDiff } from '../src/core/weapon-diff.js';
-import { packProfileStrip } from '../src/core/profile-packer.js';
-import { auditBatch } from '../src/core/auditor.js';
+import { packProfileStrip, splitProfileStrip, removeSolidBackground } from '../src/core/profile-packer.js';
+import { auditBatch, auditModReferences } from '../src/core/auditor.js';
 import { buildZip } from '../src/core/zip.js';
 import { encodePngBuffer, decodePngBuffer } from './png-io.js';
 
@@ -46,13 +46,39 @@ const mRpg2x = redressMasked({
 assert.equal(mRpg2x.width, 768);
 assert.equal(mRpg2x.height, 640);
 
-// 3. Test Mode A (Flat template auto-segmentation) + Weapon Diff Extraction & Overlay
+// 3. Test Mode A (Flat template auto-segmentation, ALL 5-row solid helmet + pants split + headgear!) + Weapon Diff
 const fNone = redressFlat({
   targetImg: demo1x.flatSheets.NONE,
   noneImg: demo1x.flatSheets.NONE,
   isUnarmed: true,
-  camo: CAMO_PRESETS.flecktarn,
+  camo: { ...CAMO_PRESETS.arid_digital, helmetColor: '#1e7a28' },
+  pantsColor: '#2a3d66',
 });
+// Verify solid green helmet actually applied on Row 0 (fallen), Row 2 (crawl), AND Row 4 (stand)!
+for (const rowCheck of [0, 2, 4]) {
+  let greenHelmetPx = 0;
+  for (let dy = 0; dy < 64; dy++) {
+    for (let dx = 0; dx < 64; dx++) {
+      const idx = ((rowCheck * 64 + dy) * 384 + dx) * 4;
+      if (fNone.data[idx + 3] > 200 && fNone.data[idx + 1] > fNone.data[idx] + 20 && fNone.data[idx + 1] > fNone.data[idx + 2] + 15) {
+        greenHelmetPx++;
+      }
+    }
+  }
+  assert.ok(greenHelmetPx > 12, `Expected solid helmet detected on Row ${rowCheck}, got ${greenHelmetPx}px`);
+}
+// Test Mode B pants split + headgear overlay
+const mTwoTone = redressMasked({
+  baseGray: demo1x.baseGray,
+  maskId: demo1x.maskId,
+  headgearLayer: demo1x.headgearLayers.boonie,
+  weaponLayer: demo1x.weaponLayers.RIFLE,
+  camo: CAMO_PRESETS.solid_olive,
+  pantsColor: '#223355',
+  weaponStyle: 'g3_olive',
+});
+assert.equal(mTwoTone.width, 384);
+
 const fLmg = redressFlat({
   targetImg: demo1x.flatSheets.LMG,
   noneImg: demo1x.flatSheets.NONE,
@@ -79,8 +105,12 @@ const mTex = redressMasked({
 });
 assert.equal(mTex.width, 384);
 
-// 5. Test 16-slot Side Profile Packer + Auto Palette Extraction
+// 5. Test 16-slot Side Profile Packer + Magic-Wand BG Removal + Strip Split + Auto Palette Extraction
 const synthFrame = { width: 120, height: 200, data: new Uint8Array(120 * 200 * 4) };
+// Fill with opaque white background to test removeSolidBackground!
+for (let i = 0; i < synthFrame.data.length; i += 4) {
+  synthFrame.data[i] = 250; synthFrame.data[i + 1] = 250; synthFrame.data[i + 2] = 250; synthFrame.data[i + 3] = 255;
+}
 for (let y = 10; y < 190; y++) {
   for (let x = 35; x < 85; x++) {
     const i = (y * 120 + x) * 4;
@@ -90,10 +120,17 @@ for (let y = 10; y < 190; y++) {
     synthFrame.data[i + 3] = 255;
   }
 }
-const packed = packProfileStrip({ 0: synthFrame, 2: synthFrame }, { autoFill: true });
+const cleanedBg = removeSolidBackground(synthFrame, 36);
+assert.equal(cleanedBg.data[3], 0, 'Corner background should become transparent');
+assert.equal(cleanedBg.data[(100 * 120 + 60) * 4 + 3], 255, 'Soldier center must remain opaque');
+
+const packed = packProfileStrip({ 0: synthFrame, 2: synthFrame }, { autoFill: true, removeBg: true });
 assert.equal(packed.width, 1024);
 assert.equal(packed.height, 110);
 assert.equal(Object.keys(packed.filledMap).length, 14); // 16 slots minus 2 reserved empty slots (13, 14)
+
+const reSplit = splitProfileStrip(packed);
+assert.equal(Object.keys(reSplit).length, 14, 'Splitting packed strip should recover all 14 populated slots');
 
 const extractedPal = extractPaletteFromProfile(packed);
 assert.equal(extractedPal.colors.length, 5);
@@ -122,6 +159,28 @@ const audit = auditBatch([
 ]);
 assert.equal(audit.errors, 0, `Audit had errors: ${JSON.stringify(audit.reports.map(r => r.issues))}`);
 
-console.log('ALL TESTS PASSED!');
-console.log(`  Mode B 1x/2x HD: OK | Mode A Flat + Weapon Diff (${extractedPx}px): OK`);
-console.log(`  Profile 16-slot Packer: OK | ZIP (${(zipBytes.length / 1024).toFixed(1)}KB): OK | Audit Errors: ${audit.errors}`);
+// 7. Test Mod TXT <-> PNG Cross-Reference Auditor
+const refAudit = auditModReferences(
+  [
+    { name: 'Infantry/Squad1.txt', text: '<uniform>demo</uniform>' },
+    { name: 'Infantry/Squad2.txt', text: '<uniform>missing_one</uniform><uniform_profile>PAVNt</uniform_profile>' },
+  ],
+  [
+    'uniform_demo/uniform_profile_demo.png',
+    'uniform_demo/uniform_game_demo_WEAPON_NONE.png',
+    'uniform_demo/uniform_game_demo_WEAPON_RIFLE.png',
+    'uniform_unused/uniform_profile_unused.png',
+    'PAVNt.png',
+    'dead_root.png',
+  ]
+);
+assert.ok(refAudit.issues.some((i) => i.code === 'MISSING_UNIFORM_FOLDER'));
+assert.ok(refAudit.issues.some((i) => i.code === 'MISSING_EXT'));
+assert.deepEqual(refAudit.orphanFolders, ['uniform_unused']);
+assert.deepEqual(refAudit.orphanRoots, ['dead_root.png']);
+
+console.log('ALL v0.2 TESTS PASSED!');
+console.log(`  Mode B 1x/2x HD + Pants Split + Headgear: OK`);
+console.log(`  Mode A All-Row Helmet + Weapon Diff (${extractedPx}px): OK`);
+console.log(`  Profile Magic-Wand BG Removal + Split + 16-Slot Pack: OK`);
+console.log(`  ZIP (${(zipBytes.length / 1024).toFixed(1)}KB) + Cross-Ref Audit: OK (Errors: ${audit.errors})`);

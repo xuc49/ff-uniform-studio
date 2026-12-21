@@ -264,6 +264,27 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 12px 0; }
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 8px;
 }
+.inline-add { display: flex; gap: 6px; align-items: center; }
+.inline-add select { flex: 1; min-width: 0; }
+.slot-thumb {
+  width: 48px;
+  height: 76px;
+  align-self: center;
+  image-rendering: pixelated;
+  background: #0d1218;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.ref-box {
+  background: #131921;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 12px;
+}
+.ref-box ul { margin: 6px 0 0 18px; padding: 0; }
+.ref-box li { margin-bottom: 3px; }
+
 .slot-card {
   background: #131921;
   border: 1px solid var(--border);

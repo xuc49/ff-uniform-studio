@@ -81,9 +81,120 @@ function resizeArea(src, sx0, sy0, sw, sh, dstW, dstH) {
 }
 
 /**
+ * Remove a solid/near-solid background via edge-connected BFS flood fill (magic wand from all 4 borders).
+ * Automatically skips if corners are already transparent!
+ */
+export function removeSolidBackground(img, tolerance = 36) {
+  const { width: w, height: h, data } = img;
+  const corners = [0, (w - 1) * 4, (h - 1) * w * 4, ((h - 1) * w + (w - 1)) * 4];
+  let opaqueCorners = 0;
+  let bgR = 0, bgG = 0, bgB = 0;
+  for (const c of corners) {
+    if (data[c + 3] > 200) {
+      opaqueCorners++;
+      bgR += data[c];
+      bgG += data[c + 1];
+      bgB += data[c + 2];
+    }
+  }
+  if (opaqueCorners === 0) return img; // Already transparent!
+  bgR /= opaqueCorners;
+  bgG /= opaqueCorners;
+  bgB /= opaqueCorners;
+
+  const out = new Uint8Array(data);
+  const visited = new Uint8Array(w * h);
+  const queue = new Int32Array(w * h);
+  let head = 0, tail = 0;
+
+  const tol2 = tolerance * tolerance * 3;
+  const softTol2 = (tolerance + 20) * (tolerance + 20) * 3;
+
+  const tryPush = (x, y) => {
+    const p = y * w + x;
+    if (visited[p]) return;
+    const i = p * 4;
+    if (out[i + 3] === 0) {
+      visited[p] = 1;
+      queue[tail++] = p;
+      return;
+    }
+    const dr = out[i] - bgR;
+    const dg = out[i + 1] - bgG;
+    const db = out[i + 2] - bgB;
+    if (dr * dr + dg * dg + db * db <= tol2) {
+      visited[p] = 1;
+      out[i + 3] = 0;
+      queue[tail++] = p;
+    }
+  };
+
+  for (let x = 0; x < w; x++) { tryPush(x, 0); tryPush(x, h - 1); }
+  for (let y = 0; y < h; y++) { tryPush(0, y); tryPush(w - 1, y); }
+
+  while (head < tail) {
+    const p = queue[head++];
+    const x = p % w;
+    const y = (p - x) / w;
+    if (x > 0) tryPush(x - 1, y);
+    if (x + 1 < w) tryPush(x + 1, y);
+    if (y > 0) tryPush(x, y - 1);
+    if (y + 1 < h) tryPush(x, y + 1);
+  }
+
+  // Softly feather 1px fringe touching removed background
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const p = y * w + x;
+      const i = p * 4;
+      if (out[i + 3] === 0) continue;
+      if (visited[p - 1] || visited[p + 1] || visited[p - w] || visited[p + w]) {
+        const dr = out[i] - bgR;
+        const dg = out[i + 1] - bgG;
+        const db = out[i + 2] - bgB;
+        const d2 = dr * dr + dg * dg + db * db;
+        if (d2 <= softTol2) {
+          const factor = clamp((d2 - tol2) / Math.max(1, softTol2 - tol2), 0.15, 1);
+          out[i + 3] = Math.round(out[i + 3] * factor);
+        }
+      }
+    }
+  }
+  return { width: w, height: h, data: out };
+}
+
+/**
+ * Split an existing 16-slot uniform_profile PNG (1024x110, 2048x220, or legacy 1024x220 row 0)
+ * into individual per-slot RGBA images for selective editing / replacing WW2 leftover slots!
+ */
+export function splitProfileStrip(img) {
+  const cols = 16;
+  const slotW = Math.floor(img.width / cols);
+  const slotH = img.height === 220 && img.width === 1024 ? 110 : img.height;
+  const slots = {};
+  for (let c = 0; c < cols; c++) {
+    const data = new Uint8Array(slotW * slotH * 4);
+    let vis = 0;
+    for (let y = 0; y < slotH; y++) {
+      const srcOff = (y * img.width + c * slotW) * 4;
+      const dstOff = y * slotW * 4;
+      data.set(img.data.subarray(srcOff, srcOff + slotW * 4), dstOff);
+      for (let x = 0; x < slotW; x++) {
+        if (data[dstOff + x * 4 + 3] > 20) vis++;
+      }
+    }
+    if (vis >= 20) {
+      slots[c] = { width: slotW, height: slotH, data };
+    }
+  }
+  return slots;
+}
+
+/**
  * Normalize a single soldier frame into an exact (64*scale) x (110*scale) slot
  */
-export function fitFrameToSlot(img, opts = {}) {
+export function fitFrameToSlot(rawImg, opts = {}) {
+  const img = opts.removeBg ? removeSolidBackground(rawImg, opts.bgTolerance ?? 36) : rawImg;
   const scale = opts.scale || 1;
   const slotW = 64 * scale;
   const slotH = 110 * scale;

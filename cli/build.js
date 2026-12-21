@@ -64,6 +64,13 @@ for (const unit of manifest.units || []) {
   const webbing = unit.webbing || camo.webbing || '#6e6040';
   const boots = unit.boots || camo.boots || '#242528';
   const patch = unit.patch || '#cc3333';
+  const pantsColor = unit.pantsColor || null;
+  const headgearLayer = unit.headgearGray
+    ? {
+        grayImg: readPng(resolvePath(unit.headgearGray)),
+        maskImg: unit.headgearMask ? readPng(resolvePath(unit.headgearMask)) : null,
+      }
+    : null;
   const mode = unit.mode || manifest.defaultMode || 'masked';
   const tplDir = resolvePath(unit.templateDir || manifest.templateDir);
 
@@ -95,8 +102,10 @@ for (const unit of manifest.units || []) {
       const outImg = redressMasked({
         baseGray,
         maskId,
+        headgearLayer,
         weaponLayer,
         camo,
+        pantsColor,
         skin,
         webbing,
         boots,
@@ -113,11 +122,15 @@ for (const unit of manifest.units || []) {
   } else if (mode === 'flat') {
     const nonePath = resolvePath(unit.flatNone) || path.join(tplDir, 'WEAPON_NONE.png');
     const noneImg = readPng(nonePath);
+    const helmetMask = unit.helmetMask ? readPng(resolvePath(unit.helmetMask)) : null;
     const dressedNone = redressFlat({
       targetImg: noneImg,
       noneImg,
       isUnarmed: true,
+      helmetMask,
+      headgearLayer,
       camo,
+      pantsColor,
       skin,
       webbing,
       boots,
@@ -151,7 +164,10 @@ for (const unit of manifest.units || []) {
           targetImg: readPng(wPath),
           noneImg,
           isUnarmed: false,
+          helmetMask,
+          headgearLayer,
           camo,
+          pantsColor,
           skin,
           webbing,
           boots,
@@ -190,6 +206,8 @@ for (const unit of manifest.units || []) {
       footY: unit.profileFootY ?? 107,
       autoFill: unit.profileAutoFill ?? true,
       defringe: unit.profileDefringe ?? true,
+      removeBg: unit.profileRemoveBg ?? true,
+      bgTolerance: unit.profileBgTolerance ?? 36,
     });
     const fileName = `uniform_profile_${code}.png`;
     writePng(path.join(unitOut, fileName), packed);
