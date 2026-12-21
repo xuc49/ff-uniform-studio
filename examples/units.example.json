@@ -1,37 +1,17 @@
 {
-  "outDir": "../dist",
-  "defaultMode": "masked",
   "templateDir": "../local_templates/demo_cc0/masked",
   "emitSquadXml": true,
   "units": [
     {
       "code": "arid_inf",
-      "mode": "masked",
-      "camo": "arid_digital",
-      "helmetBoost": 1.10,
-      "webbing": "#6e6040",
-      "skin": "south_asian",
-      "boots": "#242528",
-      "weapons": [
-        { "name": "NONE" },
-        { "name": "RIFLE", "style": "g3_olive" },
-        { "name": "LMG", "style": "metal_black" },
-        { "name": "SMG", "style": "ak_wood" },
-        { "name": "RPG", "style": "rpg_olive" }
-      ]
+      "camo": "arid_digital"
     },
     {
       "code": "woodland_inf",
       "mode": "flat",
       "templateDir": "../local_templates/demo_cc0/flat",
       "camo": "woodland_m81",
-      "skin": "medium",
-      "weapons": [
-        { "name": "NONE" },
-        { "name": "RIFLE", "style": "metal_black" },
-        { "name": "LMG", "style": "metal_black" },
-        { "name": "RPG", "style": "rpg_olive" }
-      ]
+      "pantsColor": "#3d4958"
     }
   ]
 }

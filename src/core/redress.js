@@ -1,3 +1,4 @@
+import { checkGameSheet } from './project.js';
 // Dual-Pipeline Infantry Top-Down Redress Engine
 // Pipeline A ("flat"): Automatic HSV + luminance + weapon-diff segmentation on any standard flat 6x5 sheet
 // Pipeline B ("masked"): Lossless Blender/3D pipeline using base_gray.png + mask_id.png + optional weapon layers
@@ -342,6 +343,7 @@ function classifyFlatPixel(r, g, b, a, isWeaponDiff, row, opts = {}) {
  *   - flatOptions?: { bootThresh, splitFurnitureByLum }
  */
 export function redressFlat({ targetImg, noneImg, isUnarmed = false, helmetMask = null, headgearLayer = null, camo = {}, ...cfg }) {
+  checkGameSheet(targetImg, noneImg, helmetMask, headgearLayer?.grayImg, headgearLayer?.maskImg);
   const cols = 6;
   const rows = 5;
   const w = targetImg.width;
@@ -500,6 +502,7 @@ export function redressFlat({ targetImg, noneImg, isUnarmed = false, helmetMask 
  * + optional headgearLayer ({ grayImg, maskImg? }) + optional weaponLayer ({ grayImg, maskImg? })!
  */
 export function redressMasked({ baseGray, maskId, headgearLayer = null, weaponLayer = null, camo = {}, ...cfg }) {
+  checkGameSheet(baseGray, maskId, weaponLayer?.grayImg, weaponLayer?.maskImg, headgearLayer?.grayImg, headgearLayer?.maskImg);
   const cols = 6;
   const rows = 5;
   const w = baseGray.width;

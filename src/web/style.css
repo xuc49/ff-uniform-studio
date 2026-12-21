@@ -215,8 +215,68 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 12px 0; }
 .btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
 .btn-accent { background: var(--accent); border-color: var(--accent); color: #07170d; }
 .btn-ghost { background: transparent; }
+.btn-block { width: 100%; justify-content: center; padding: 11px 14px; font-size: 14px; }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .export-bar { display: flex; flex-wrap: wrap; gap: 8px; }
+.inline-tools { display: flex; gap: 6px; flex-wrap: wrap; }
+
+.smart-drop {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 10px;
+  padding: 11px 12px;
+  background: rgba(59, 130, 246, 0.12);
+  border: 1.5px dashed var(--primary);
+  border-radius: 9px;
+  color: #93c5fd;
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+  text-align: center;
+}
+.smart-drop:hover { background: rgba(59, 130, 246, 0.2); }
+
+.status-note {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  background: #131921;
+  border-radius: 6px;
+  padding: 6px 9px;
+}
+.status-note.ok { color: #9ae6b4; border-left: 3px solid var(--accent); }
+
+.adv-drawer {
+  margin-top: 8px;
+  background: #131921;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+.adv-drawer summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--muted);
+  user-select: none;
+}
+.adv-drawer[open] summary { color: var(--text); margin-bottom: 8px; }
+.adv-body { padding-top: 4px; }
+
+.tex-active-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 7px 10px;
+  background: #131921;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  font-size: 12px;
+}
+.inline-range { display: inline-flex; align-items: center; gap: 6px; }
 
 .preview-tools { display: flex; gap: 6px; align-items: center; }
 
@@ -373,3 +433,14 @@ table.audit-table th { color: var(--muted); }
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
 }
 .hidden { display: none !important; }
+
+.rights-note {
+  max-width: 78rem;
+  margin: 1rem auto;
+  padding: 0 1rem 1.5rem;
+  color: var(--muted);
+  line-height: 1.6;
+  font-size: .85rem;
+}
+#cancelAudit[hidden] { display: none; }
+#auditSummary, #auditRefWrap, #tplStatus { overflow-wrap: anywhere; }

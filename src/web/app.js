@@ -3,7 +3,8 @@ import { CAMO_PRESETS, extractPaletteFromProfile } from '../core/camo.js';
 import { redressFlat, redressMasked, redressProfileFlat, redressProfileMasked, WEAPON_STYLES } from '../core/redress.js';
 import { extractWeaponDiff } from '../core/weapon-diff.js';
 import { PROFILE_SLOTS, packProfileStrip, splitProfileStrip, fitFrameToSlot } from '../core/profile-packer.js';
-import { auditBatch, auditModReferences } from '../core/auditor.js';
+import { bindAudit } from './audit.js';
+import { importTemplate, checkGameSheet, checkProfile, unitPaths } from '../core/project.js';
 import { buildZip } from '../core/zip.js';
 import { generateCC0DemoTemplate } from '../core/demo-template.js';
 import { generateSquadXml } from '../core/squad-xml.js';
@@ -18,180 +19,208 @@ const DEFAULT_WEAPON_STYLES = {
 
 const I18N = {
   zh: {
-    subtitle: '开源通用步兵贴图工坊 · 双管线 (扁平 / Blender 无损)',
-    loadDemo1x: '⚡ 加载 CC0 演示底模 (1×)',
-    loadDemo2x: '✨ 高清演示 (2×)',
-    tabStudio: '1. 俯视图工坊',
-    tabWeapon: '2. 武器差分提取',
-    tabProfile: '3. 侧视 16 格装配',
-    tabAudit: '4. Mod 贴图体检',
-    secPipeline: '输入管线与底模',
-    modeB: '模式 B：Blender 无损',
-    modeA: '模式 A：传统扁平',
-    unitCode: '制服代号 (uniform_代号)',
-    activeWeapon: '当前预览武器',
-    modeBHint: '模式 B 无损直通：上传 3D 渲染灰阶图 + 纯色 mask_id.png + 独立武器层（支持 1×/2×/4× 任意倍率）',
-    modeAHint: '模式 A 扁平自动分区：导入任意标准 6×5 扁平表（NONE 为必需，其余武器自动差分分离）',
-    weaponGray: '当前武器 gray.png',
-    weaponMask: '当前武器 mask.png',
+    newProject: '新建空白项目',
+    loadBase: '可选 · 先选基础 Uniforms 目录',
+    clearBase: '清除基础目录',
+    layoutMod: '合并到已有 Mod 目录',
+    layoutAssets: '仅素材目录',
+    modHint: '解压到已有 Mod 根目录。新增兵种须另行核对 mod.txt、装备表和武器 ID。',
+    assetsHint: '仅含 uniform_ 目录，放入 Images/Uniforms/。',
+    rights: '独立社区工具 · 图片在本机处理。代码采用 MIT 许可，标明 CC0 的示例可自由使用。导入素材的权利归原权利人，发布前请核对授权。',
+    subtitle: '交战 (Firefight) 步兵一键换装与贴图生成工具',
+    loadDemo1x: '🔄 恢复示例小人',
+    loadDemo2x: '✨ 试玩 2× 高清示例',
+    tabStudio: '1. 一键换装出包',
+    tabProfile: '2. 拼 16 格侧视图',
+    tabWeapon: '3. 抠旧图武器',
+    tabAudit: '4. 贴图查错',
+    step1Title: '第一步：起名字 & 选底模',
+    step2Title: '第二步：选迷彩与衣服配色',
+    step3Title: '第三步：一键导出成品',
+    unitCode: '兵种英文代号',
+    activeWeapon: '当前查看武器',
+    smartImportBtn: '📂 导入一个兵种的 PNG（替换当前素材）',
+    tplDefaultNote: '当前使用内置 CC0 示例。批量导入将替换当前素材。',
+    advTemplateSum: '⚙️ 高级底模选项（单独传文件 / 3D 无损灰模 / 阴影柔化）',
+    modeB: '3D 无损灰模',
+    modeA: '普通扁平旧图',
+    weaponGray: '当前武器 gray',
+    weaponMask: '当前武器 mask',
     flatWeaponFile: '当前武器表 .png',
-    flatHelmetMask: '可选 helmet_mask.png',
-    flatProfileFile: '可选 uniform_profile.png',
-    flatContrast: '底模阴影柔化 / 明度对比',
-    confirmAddWeap: '添加武器槽',
-    secCamo: '迷彩与涂装系统',
-    pickFromProfile: '🎨 从侧视图自动吸色',
-    camoPreset: '预设迷彩',
-    camoMode: '迷彩来源',
-    camoProc: '程序迷彩 (5色可调)',
-    camoTex: '自定义无缝迷彩 PNG',
-    camoPattern: '斑块形态',
-    camoScale: '斑块尺度',
-    uploadCamoTex: '上传无缝迷彩 PNG',
-    texScale: '贴图缩放',
-    secGear: '头盔 · 帽饰 · 上下装 · 装具 · 枪械（按武器独立配色）',
-    helmetBoost: '头盔迷彩提亮',
-    solidHelmet: '纯色头盔覆盖',
-    headgearPreset: '帽饰叠加层',
-    hgNone: '默认底模头盔',
-    hgBoonie: '奔尼帽 / Boonie (演示)',
-    hgBeret: '贝雷帽 / Beret (吃臂章色)',
-    hgConical: '斗笠 / Conical (吃装具色)',
-    hgCustom: '自定义上传帽饰 PNG',
-    solidPants: '裤子独立纯色',
-    webbing: '装具/背心',
+    flatHelmetMask: '可选头盔遮罩',
+    flatProfileFile: 'uniform_profile.png',
+    flatContrast: '深色旧图阴影柔化',
+    confirmAddWeap: '添加',
+    uploadCamoShort: '🖼 传迷彩图',
+    pickFromProfile: '🎨 从立绘吸色',
+    camoPreset: '一键套用迷彩 / 军服色',
+    usingCustomTex: '✅ 已启用自定义迷彩图',
+    backToPreset: '✕ 换回预设',
+    camoPattern: '迷彩斑块形状',
+    camoScale: '斑块大小',
+    texScale: '缩放',
+    advColorSum: '⚙️ 微调迷彩斑块大小、头盔亮度与枪械细节色',
+    helmetBoost: '头盔明暗',
+    solidHelmet: '头盔单改纯色',
+    headgearPreset: '头盔 / 帽型',
+    hgNone: '原版钢盔',
+    hgBoonie: '奔尼帽 (示例)',
+    hgBeret: '贝雷帽 (随臂章色)',
+    hgConical: '斗笠 (随背心色)',
+    hgCustom: '上传自定义帽饰...',
+    solidPants: '裤子单改纯色',
+    webbing: '背心/腰带',
     skin: '肤色',
     boots: '靴子',
-    patch: '臂章/贝雷色',
-    weaponStyle: '当前武器配色',
-    wMetal: '金属',
-    wFurn: '护木/托',
-    exportCur: '导出当前透明 PNG',
-    exportZip: '📦 一键导出实战兵种包 ZIP',
-    copyJson: '复制 JSON 配方',
-    syncProfileOpt: '🔗 同步换装 16 格侧视图',
-    emitXmlOpt: '📄 附带可运行兵种 XML',
-    addQueue: '➕ 加入阵营批量队列',
-    exportQueue: '📦 导出队列合集 ZIP',
-    clearQueue: '清空队列',
-    syncedProfTitle: '联动 16 格侧视图实时预览 (uniform_profile)',
-    liveAnim: '实时战场动画预览',
-    row0: 'Row 0 死亡',
-    row1: 'Row 1 投降/受击',
-    row2: 'Row 2 匍匐',
-    row3: 'Row 3 起身/瞄准',
-    row4: 'Row 4 站姿行走',
-    fullSheet: '完整 30 帧切片表预览',
-    wExtTitle: '便携武器差分提取器',
-    wExtHint: '上传任意带武器的 30 帧表（WEAPON_X.png）与对应的空手表（WEAPON_NONE.png），自动抠出纯武器层与自动标注的 mask_id。',
-    runExtract: '提取武器层',
-    sendToStudio: '→ 送入工坊预览',
-    profTitle: '侧视图 16 槽位自动装配器 (1024×110)',
-    profHint: '支持上传 AI 生图/截图单帧（自动魔棒去底）、或导入已有 16 格图拆解替换二战穿帮槽位；自动统一身高与脚底基线 Y=107。',
-    importStrip: '✂️ 导入已有 16 格图拆解',
-    applyStudioCamo: '🎨 套用工坊当前迷彩重绘',
-    clearSlots: '清空全部',
-    exportProf: '导出 uniform_profile.png',
-    autoFill: '智能补齐未传槽位（防二战穿帮）',
-    defringe: '自动清理半透明白边',
-    removeBg: '✨ 自动魔棒抠纯色底',
-    bgTol: '抠底容差',
-    postureScale: '🧎 跪姿(12)/坐姿(15)自适应身高',
-    keepWeapOpt: '换迷彩时保留侧视原枪械细节（关闭则随工坊枪械配色重绘）',
-    profScale: '输出倍率 (兼容 FF Plus)',
-    profPreview: '成品 16 格预览',
-    auditTitle: 'Mod 步兵贴图一键体检器',
-    auditHint: '支持多选 PNG 或直接选整个 Mod/Uniforms 目录（若同时包含 Data/*.txt，将自动联动检查缺图引用与未引用死图）。',
-    selectAuditFiles: '📂 选择 PNG / TXT 体检',
-    selectAuditDir: '📁 整目录一键体检',
+    patch: '臂章/贝雷帽',
+    weaponStyle: '枪械配色',
+    wMetal: '枪管金属色',
+    wFurn: '枪托护木色',
+    exportCur: '仅下载当前单张 PNG',
+    exportZip: '📦 导出 ZIP',
+    copyJson: '复制精简配方 JSON',
+    advExportSum: '⚙️ 打包选项',
+    syncProfileOpt: '包含 16 格侧视图',
+    emitXmlOpt: '附加编制 TXT 草稿（需登记装备表）',
+    addQueue: '➕ 暂存到多兵种合集',
+    exportQueue: '📦 导出多兵种合集 ZIP',
+    clearQueue: '清空',
+    syncedProfTitle: '同步生成的 16 格侧视立绘条 (uniform_profile)',
+    liveAnim: '实时战场效果预览',
+    row0: '阵亡倒地',
+    row1: '负伤/投降',
+    row2: '匍匐前进',
+    row3: '卧姿→站立瞄准',
+    row4: '站立行进',
+    fullSheet: '完整 30 帧俯视贴图表',
+    wExtTitle: '从旧兵种图里“借”武器',
+    wExtHint: '仅使用有权处理的贴图。差分可能保留手部和衣袖，公开分享前请核对授权。',
+    extWeapLbl: '1. 上传旧兵种持枪图 (如 WEAPON_RIFLE.png)',
+    extNoneLbl: '2. 上传同一兵种空手图 (WEAPON_NONE.png)',
+    advExtSum: '⚙️ 调整抠枪灵敏度（默认 38 即可）',
+    runExtract: '✂️ 开始抠取武器',
+    sendToStudio: '→ 直接送到第 1 页给新兵用',
+    profTitle: '拼 16 格侧视立绘条 (uniform_profile)',
+    profHint: '把单张士兵图（AI 生图带白底/纯色底也能自动抠干净）放进格子即可。通常只传「0 空手」和「2 步枪」两张，就能自动填满整条！',
+    advProfSum: '⚙️ 微调人物身高、抠底力度与高清倍率（默认已调好，一般不用动）',
+    importStrip: '✂️ 拆解现有 16 格旧图',
+    applyStudioCamo: '🎨 套用第 1 页迷彩换色',
+    clearSlots: '清空',
+    exportProf: '📦 导出侧视图 PNG',
+    autoFill: '自动补齐空缺格子',
+    defringe: '自动消除边缘白边',
+    removeBg: '自动抠除纯色背景',
+    bgTol: '抠纯色底力度',
+    postureScale: '跪姿(12)/坐姿(15)自动缩矮',
+    keepWeapOpt: '套用迷彩时保留原图手里的枪械颜色',
+    profScale: '输出清晰度',
+    profPreview: '成品 16 格实时预览',
+    auditTitle: 'Mod 步兵贴图一键查错',
+    auditHint: '选择贴图或整个 Mod 目录。可先指定基础游戏的 Uniforms 目录，仅按路径核对基础资源。',
+    selectAuditFiles: '📂 选择图片 / TXT 查错',
+    selectAuditDir: '📁 选择整个文件夹查错',
   },
   en: {
-    subtitle: 'Open-Source Universal Infantry Sprite Studio · Dual Pipeline (Flat / Blender Lossless)',
-    loadDemo1x: '⚡ Load CC0 Demo (1×)',
-    loadDemo2x: '✨ HD Demo (2×)',
-    tabStudio: '1. Top-Down Studio',
-    tabWeapon: '2. Weapon Extractor',
-    tabProfile: '3. 16-Slot Profile',
-    tabAudit: '4. Mod Auditor',
-    secPipeline: 'Pipeline & Base Template',
-    modeB: 'Mode B: Blender Lossless',
-    modeA: 'Mode A: Flat Template',
-    unitCode: 'Uniform Code (uniform_<code>)',
-    activeWeapon: 'Active Preview Weapon',
-    modeBHint: 'Mode B Lossless: upload 3D base_gray.png + pure-color mask_id.png + weapon layers (supports 1×/2×/4×).',
-    modeAHint: 'Mode A Auto-Segment: upload standard 6×5 flat sheets (NONE required; weapons auto-diffed).',
-    weaponGray: 'Active Weapon gray.png',
-    weaponMask: 'Active Weapon mask.png',
-    flatWeaponFile: 'Active Weapon Sheet .png',
-    flatHelmetMask: 'Optional helmet_mask.png',
-    flatProfileFile: 'Optional uniform_profile.png',
-    flatContrast: 'Shadow Softening / Contrast',
-    confirmAddWeap: 'Add Weapon Slot',
-    secCamo: 'Camouflage & Painting',
-    pickFromProfile: '🎨 Auto-Sample Profile',
-    camoPreset: 'Camo Preset',
-    camoMode: 'Camo Source',
-    camoProc: 'Procedural (5 Colors)',
-    camoTex: 'Custom Seamless PNG',
-    camoPattern: 'Pattern Style',
-    camoScale: 'Patch Scale',
-    uploadCamoTex: 'Upload Seamless Camo PNG',
-    texScale: 'Tile Scale',
-    secGear: 'Helmet · Headgear · Pants · Gear · Per-Weapon Finish',
-    helmetBoost: 'Helmet Brightness',
+    newProject: 'New blank project',
+    loadBase: 'Optional · Select base Uniforms first',
+    clearBase: 'Clear base',
+    layoutMod: 'Merge into an existing Mod',
+    layoutAssets: 'Sprite folders only',
+    modHint: 'Extract into an existing Mod. Verify mod.txt, equipment and weapon IDs for new squads.',
+    assetsHint: 'Copy uniform_ folders into Images/Uniforms/.',
+    rights: 'Independent community tool · Local image processing. MIT code and CC0 demo art. Check rights before sharing imported artwork.',
+    subtitle: 'Easy One-Click Infantry Uniform Maker for Firefight',
+    loadDemo1x: '🔄 Reset Demo Soldier',
+    loadDemo2x: '✨ Try 2× HD Demo',
+    tabStudio: '1. Uniform Maker',
+    tabProfile: '2. Side Portraits',
+    tabWeapon: '3. Borrow Weapon',
+    tabAudit: '4. Check Errors',
+    step1Title: 'Step 1: Name & Base Sprite',
+    step2Title: 'Step 2: Camo & Colors',
+    step3Title: 'Step 3: One-Click Export',
+    unitCode: 'Unit Code Name',
+    activeWeapon: 'Preview Weapon',
+    smartImportBtn: '📂 Import one uniform (replace layers)',
+    tplDefaultNote: 'CC0 demo loaded. Import replaces current layers.',
+    advTemplateSum: '⚙️ Advanced Base Options (Manual files / 3D Mask / Shadow Softening)',
+    modeB: '3D Lossless Mask',
+    modeA: 'Flat Sprite Sheet',
+    weaponGray: 'Weapon gray.png',
+    weaponMask: 'Weapon mask.png',
+    flatWeaponFile: 'Weapon Sheet .png',
+    flatHelmetMask: 'Optional helmet_mask',
+    flatProfileFile: 'uniform_profile.png',
+    flatContrast: 'Dark Sprite Shadow Softening',
+    confirmAddWeap: 'Add',
+    uploadCamoShort: '🖼 Camo PNG',
+    pickFromProfile: '🎨 Pick Colors',
+    camoPreset: 'Camo / Uniform Style',
+    usingCustomTex: '✅ Custom Camo PNG Active',
+    backToPreset: '✕ Use Preset',
+    camoPattern: 'Blotch Shape',
+    camoScale: 'Blotch Size',
+    texScale: 'Scale',
+    advColorSum: '⚙️ Fine-tune Camo Size, Helmet Brightness & Gun Colors',
+    helmetBoost: 'Helmet Shade',
     solidHelmet: 'Solid Helmet Color',
-    headgearPreset: 'Headgear Overlay',
-    hgNone: 'Default Template Helmet',
+    headgearPreset: 'Helmet / Hat',
+    hgNone: 'Standard Helmet',
     hgBoonie: 'Boonie Hat (Demo)',
     hgBeret: 'Beret (Uses Patch Color)',
-    hgConical: 'Conical Hat (Uses Webbing)',
-    hgCustom: 'Custom Headgear PNG',
-    solidPants: 'Solid Trousers Color',
-    webbing: 'Webbing',
+    hgConical: 'Conical Hat (Uses Vest Color)',
+    hgCustom: 'Custom Hat PNG...',
+    solidPants: 'Solid Pants Color',
+    webbing: 'Vest / Belt',
     skin: 'Skin',
     boots: 'Boots',
     patch: 'Patch / Beret',
-    weaponStyle: 'Weapon Finish',
-    wMetal: 'Metal',
-    wFurn: 'Stock/Guard',
-    exportCur: 'Export Current PNG',
-    exportZip: '📦 Export Battle-Ready Squad ZIP',
-    copyJson: 'Copy Recipe JSON',
-    syncProfileOpt: '🔗 Sync 16-Slot Side Profile',
-    emitXmlOpt: '📄 Include Squad XML (.txt)',
-    addQueue: '➕ Add to Faction Queue',
-    exportQueue: '📦 Export Faction ZIP',
-    clearQueue: 'Clear Queue',
-    syncedProfTitle: 'Synced 16-Slot Side Profile Preview (uniform_profile)',
-    liveAnim: 'Live Battlefield Animation Preview',
-    row0: 'Row 0 Death',
-    row1: 'Row 1 Surrender',
-    row2: 'Row 2 Crawl',
-    row3: 'Row 3 Kneel/Aim',
-    row4: 'Row 4 Walk/Fire',
-    fullSheet: 'Full 30-Frame Sprite Sheet',
-    wExtTitle: 'Portable Weapon Diff Extractor',
-    wExtHint: 'Upload any WEAPON_X.png and WEAPON_NONE.png to isolate a portable weapon diff + auto-tagged mask_id.',
-    runExtract: 'Extract Weapon Layer',
-    sendToStudio: '→ Send to Studio',
-    profTitle: '16-Slot Side Profile Packer (1024×110)',
-    profHint: 'Upload AI/raw frames (auto magic-wand BG removal) or split an existing 16-slot strip to replace WW2 leftover slots.',
+    weaponStyle: 'Gun Finish',
+    wMetal: 'Gun Metal',
+    wFurn: 'Gun Stock',
+    exportCur: 'Download Single PNG',
+    exportZip: '📦 Export ZIP',
+    copyJson: 'Copy Minimal JSON',
+    advExportSum: '⚙️ Package options',
+    syncProfileOpt: 'Include 16-Slot Side Profile',
+    emitXmlOpt: 'Add draft TXT (register in equipment list)',
+    addQueue: '➕ Add to Multi-Unit Pack',
+    exportQueue: '📦 Export Multi-Unit ZIP',
+    clearQueue: 'Clear',
+    syncedProfTitle: 'Synced 16-Slot Side Portrait Strip (uniform_profile)',
+    liveAnim: 'Live Battlefield Preview',
+    row0: 'Fallen',
+    row1: 'Wounded / Surrender',
+    row2: 'Crawling',
+    row3: 'Prone → Aim',
+    row4: 'Walking',
+    fullSheet: 'Full 30-Frame Top-Down Sheet',
+    wExtTitle: 'Borrow Weapon from Existing Sprite',
+    wExtHint: 'Use authorized images. A difference layer can retain hands and sleeves. Check redistribution rights.',
+    extWeapLbl: '1. Armed Sheet (WEAPON_X.png)',
+    extNoneLbl: '2. Unarmed Sheet (WEAPON_NONE.png)',
+    advExtSum: '⚙️ Sensitivity (Default 38 works best)',
+    runExtract: '✂️ Extract Weapon',
+    sendToStudio: '→ Send Weapon to Step 1',
+    profTitle: '16-Slot Side Portrait Builder (uniform_profile)',
+    profHint: 'Drop single soldier images (AI solid-color backgrounds are removed automatically). Usually uploading Slot 0 and Slot 2 fills the whole strip!',
+    advProfSum: '⚙️ Fine-tune Height, BG Removal & HD Scale (Pre-configured)',
     importStrip: '✂️ Split Existing 16-Slot Strip',
-    applyStudioCamo: '🎨 Apply Studio Camo to Strip',
-    clearSlots: 'Clear All',
-    exportProf: 'Export uniform_profile.png',
-    autoFill: 'Auto-fill missing slots (zero WW2 leftovers)',
-    defringe: 'Auto-defringe white halo edges',
-    removeBg: '✨ Auto magic-wand BG removal',
-    bgTol: 'BG Tolerance',
-    postureScale: '🧎 Kneel(12)/Sit(15) posture height',
-    keepWeapOpt: 'Keep original side-view weapon details when applying camo',
-    profScale: 'Output Scale (FF Plus HD)',
-    profPreview: '16-Slot Output Preview',
-    auditTitle: 'Mod Infantry Sprite Auditor',
-    auditHint: 'Select PNGs or an entire Mod/Uniforms folder (include Data/*.txt to also cross-check missing refs & orphan files).',
-    selectAuditFiles: '📂 Select PNG / TXT',
-    selectAuditDir: '📁 Audit Whole Folder',
+    applyStudioCamo: '🎨 Apply Step 1 Camo',
+    clearSlots: 'Clear',
+    exportProf: '📦 Export Profile PNG',
+    autoFill: 'Auto-fill empty slots',
+    defringe: 'Remove white fringes',
+    removeBg: 'Auto-remove solid background',
+    bgTol: 'BG Removal Strength',
+    postureScale: 'Auto-scale kneel(12)/sit(15)',
+    keepWeapOpt: 'Keep original gun colors when applying camo',
+    profScale: 'Resolution',
+    profPreview: 'Live 16-Slot Preview',
+    auditTitle: 'One-Click Mod Sprite Checker',
+    auditHint: 'Select sprites or a Mod folder. Optionally select the base Uniforms directory first for path checks.',
+    selectAuditFiles: '📂 Check PNG / TXT Files',
+    selectAuditDir: '📁 Check Whole Folder',
   },
 };
 
@@ -243,6 +272,8 @@ function showToast(msg) {
 
 function applyLang() {
   const dict = I18N[state.lang];
+  updateLayout();
+  if (isDemo) $('tplStatus').textContent = dict.tplDefaultNote;
   document.querySelectorAll('[data-i18n]').forEach((el) => {
     const k = el.getAttribute('data-i18n');
     if (dict[k]) el.textContent = dict[k];
@@ -377,10 +408,11 @@ function renderWeaponSheet(wt) {
   if (state.mode === 'masked') {
     if (!state.baseGray || !state.maskId) return null;
     const layer = wt === 'NONE' ? null : state.weaponLayers[wt] || null;
+    if (wt !== 'NONE' && !layer?.grayImg) return null;
     return redressMasked({ baseGray: state.baseGray, maskId: state.maskId, weaponLayer: layer, ...cfg });
   } else {
     const noneImg = state.flatSheets.NONE;
-    const targetImg = state.flatSheets[wt] || noneImg;
+    const targetImg = state.flatSheets[wt];
     if (!targetImg) return null;
     return redressFlat({
       targetImg,
@@ -394,25 +426,37 @@ function renderWeaponSheet(wt) {
 }
 
 function renderStudio() {
+  try { drawStudio(); }
+  catch (error) {
+    state.rendered = null;
+    $('sheetInfo').textContent = error.message;
+    showToast(error.message);
+  }
+}
+
+function drawStudio() {
   const wt = $('activeWeapon').value;
   state.activeWeapon = wt;
   const img = renderWeaponSheet(wt);
   state.rendered = img;
-  if (!img) return;
-
   const bg = $('bgSelect').value;
-  const sheetZoom = img.width <= 384 ? 2 : 1;
-  blitRgbaToCanvas(img, $('sheetCanvas'), bg, 0, 0, img.width, img.height, sheetZoom);
-  const scaleTag = `${img.width / 384}×`;
-  $('sheetInfo').textContent = `${img.width}×${img.height} (${scaleTag}) · RGBA · ${state.mode === 'masked' ? 'Mode B Lossless' : 'Mode A Flat'}`;
-  drawAnimFrames();
-
+  if (!img) {
+    for (const id of ['sheetCanvas','anim0','anim1','anim2','anim3','anim4']) $(id).width = 0;
+    $('sheetInfo').textContent = '缺少当前图层 / Missing layer';
+  } else {
+    const sheetZoom = img.width <= 384 ? 2 : 1;
+    blitRgbaToCanvas(img, $('sheetCanvas'), bg, 0, 0, img.width, img.height, sheetZoom);
+    const scaleTag = `${img.width / 384}×`;
+    $('sheetInfo').textContent = `${img.width}×${img.height} (${scaleTag}) · RGBA · ${state.mode === 'masked' ? 'Mode B Lossless' : 'Mode A Flat'}`;
+    drawAnimFrames();
+  }
   const sProf = renderSyncedProfileSheet();
   state.syncedProfile = sProf;
   if (sProf) {
     blitRgbaToCanvas(sProf, $('syncProfileCanvas'), bg, 0, 0, sProf.width, sProf.height, 1);
     $('syncProfileInfo').textContent = `${sProf.width}×${sProf.height} (${sProf.width / 1024}×) · 16 Slots Synced`;
   } else {
+    $('syncProfileCanvas').width = 0;
     $('syncProfileInfo').textContent = state.lang === 'zh' ? '未加载侧视底模' : 'No profile template';
   }
 }
@@ -429,8 +473,48 @@ function drawAnimFrames() {
   }
 }
 
+let projectSeq = 0;
+let isDemo = false;
+
+function updateLayout() {
+  const mod = $('layout').value === 'mod';
+  $('chkEmitXml').disabled = !mod;
+  if (!mod) $('chkEmitXml').checked = false;
+  $('layoutHint').textContent = I18N[state.lang][mod ? 'modHint' : 'assetsHint'];
+}
+
+function resetProject() {
+  projectSeq++;
+  isDemo = false;
+  Object.assign(state, {
+    baseGray: null, maskId: null, profileBaseGray: null, profileMaskId: null,
+    flatSheets: {}, flatHelmetMask: null, flatProfile: null, weaponLayers: {},
+    headgearLayers: {}, customHeadgear: {}, camoTexture: null, profileSlots: {},
+    rendered: null, syncedProfile: null, packedProfile: null,
+    weaponStyles: structuredClone(DEFAULT_WEAPON_STYLES),
+  });
+  $('headgearSelect').value = 'none';
+  $('customHeadgearBox').classList.add('hidden');
+  $('camoMode').value = 'procedural';
+  $('camoProcBox').classList.remove('hidden');
+  $('camoTexBox').classList.add('hidden');
+  $('tplStatus').textContent = '空白项目 / Blank project';
+  for (const input of document.querySelectorAll('#panel-studio input[type=file]')) input.value = '';
+  syncWeaponStyleUI($('activeWeapon').value);
+  renderProfileSlotsUI();
+  renderPackedProfile();
+}
+
 function loadDemo(scale) {
+  resetProject();
+  isDemo = true;
+  $('activeWeapon').value = 'RIFLE';
+  $('unitCode').value = 'custom_inf';
   const demo = generateCC0DemoTemplate(scale);
+  state.mode = 'masked';
+  $('modeSwitch').querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.dataset.mode === 'masked'));
+  $('modeBInputs').classList.remove('hidden');
+  $('modeAInputs').classList.add('hidden');
   state.baseGray = demo.baseGray;
   state.maskId = demo.maskId;
   state.profileBaseGray = demo.profileBaseGray;
@@ -439,9 +523,11 @@ function loadDemo(scale) {
   state.headgearLayers = demo.headgearLayers;
   state.flatSheets = demo.flatSheets;
   state.flatProfile = demo.profileFlat;
+  $('tplStatus').className = 'status-note';
+  $('tplStatus').textContent = I18N[state.lang].tplDefaultNote;
   syncWeaponStyleUI($('activeWeapon').value);
   renderStudio();
-  showToast(state.lang === 'zh' ? `已加载 CC0 原创演示底模 (${scale}×, 含俯视30帧 + 侧视16格)` : `Loaded CC0 Demo (${scale}×, Top-Down + 16-Slot Profile)`);
+  showToast(state.lang === 'zh' ? `已加载内置示例底模 (${scale}×)` : `Loaded Demo Soldier (${scale}×)`);
 }
 
 // ---------- Profile Packer UI ----------
@@ -487,7 +573,10 @@ function renderProfileSlotsUI() {
     inp.hidden = true;
     inp.addEventListener('change', async (e) => {
       if (!e.target.files[0]) return;
-      state.profileSlots[s.idx] = await fileToRgba(e.target.files[0]);
+      const seq = projectSeq;
+      const img = await fileToRgba(e.target.files[0]);
+      if (seq !== projectSeq) return;
+      state.profileSlots[s.idx] = img;
       renderProfileSlotsUI();
       renderPackedProfile();
     });
@@ -543,6 +632,11 @@ function renderPackedProfile() {
 
 async function buildCurrentUnitPackage() {
   const code = ($('unitCode').value || 'custom').trim();
+  const layout = $('layout').value;
+  const paths = unitPaths(code, layout);
+  const seq = projectSeq;
+  const includeProfile = $('chkSyncProfile').checked;
+  const includeSquad = paths.squad && $('chkEmitXml').checked;
   const files = [];
   const available =
     state.mode === 'masked'
@@ -553,24 +647,26 @@ async function buildCurrentUnitPackage() {
     const img = renderWeaponSheet(wt);
     if (!img) continue;
     exportedWeapons.push(wt);
-    files.push({ name: `uniform_${code}/uniform_game_${code}_WEAPON_${wt}.png`, data: await rgbaToPngBytes(img) });
+    files.push({ name: `${paths.dir}/uniform_game_${code}_WEAPON_${wt}.png`, data: await rgbaToPngBytes(img) });
   }
-  const profToPack = $('chkSyncProfile').checked
+  const profToPack = includeProfile
     ? (renderSyncedProfileSheet() || (Object.keys(state.profileSlots).length ? state.packedProfile : null))
-    : (Object.keys(state.profileSlots).length ? state.packedProfile : null);
+    : null;
   if (profToPack) {
-    files.push({ name: `uniform_${code}/uniform_profile_${code}.png`, data: await rgbaToPngBytes(profToPack) });
+    files.push({ name: `${paths.dir}/uniform_profile_${code}.png`, data: await rgbaToPngBytes(profToPack) });
   }
   const pngCount = files.length;
-  if ($('chkEmitXml').checked && exportedWeapons.length) {
+  if (includeSquad && exportedWeapons.length) {
     const xml = generateSquadXml({ code, weapons: exportedWeapons });
-    files.push({ name: `Data/Infantry/${code}-Infantry Section.txt`, data: new TextEncoder().encode(xml) });
+    files.push({ name: paths.squad, data: new TextEncoder().encode(xml) });
   }
-  return { code, files, pngCount };
+  if (seq !== projectSeq) throw new Error('项目已切换，请重新导出 / Project changed');
+  return { code, files, pngCount, layout };
 }
 
 function renderQueueUI() {
   const count = state.batchQueue.length;
+  $('queueBox').classList.toggle('hidden', count === 0);
   $('lblQueueCount').textContent = String(count);
   $('btnExportQueue').disabled = count === 0;
   $('btnClearQueue').disabled = count === 0;
@@ -579,7 +675,7 @@ function renderQueueUI() {
   state.batchQueue.forEach((item, idx) => {
     const chip = document.createElement('span');
     chip.className = 'queue-chip';
-    chip.innerHTML = `<b>uniform_${item.code}</b> (${item.pngCount} PNG)`;
+    chip.textContent = `uniform_${item.code} (${item.pngCount} PNG)`;
     const rm = document.createElement('button');
     rm.textContent = '✕';
     rm.addEventListener('click', () => {
@@ -591,8 +687,53 @@ function renderQueueUI() {
   });
 }
 
+function ensureWeaponOption(wt) {
+  const sel = $('activeWeapon');
+  if (![...sel.options].some((o) => o.value === wt)) {
+    const opt = document.createElement('option');
+    opt.value = wt;
+    opt.textContent = `WEAPON_${wt}`;
+    sel.appendChild(opt);
+  }
+}
+
+function setPipelineModeUI(mode) {
+  state.mode = mode;
+  $('modeSwitch').querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
+  $('modeBInputs').classList.toggle('hidden', mode !== 'masked');
+  $('modeAInputs').classList.toggle('hidden', mode !== 'flat');
+}
+
 // ---------- Wire Events ----------
 function bindEvents() {
+  $('layout').addEventListener('change', updateLayout);
+  $('newProject').addEventListener('click', () => {
+    resetProject();
+    $('unitCode').value = 'custom_inf';
+    renderStudio();
+  });
+  $('inSmartFiles').addEventListener('change', async e => {
+    const files = [...e.target.files];
+    e.target.value = '';
+    if (!files.length) return;
+    const seq = ++projectSeq;
+    try {
+      const { project, mode, code, ignored } = await importTemplate(files, fileToRgba);
+      if (seq !== projectSeq) return;
+      resetProject();
+      Object.assign(state, project);
+      setPipelineModeUI(mode);
+      $('unitCode').value = code || 'custom_inf';
+      const keys = Object.keys(mode === 'flat' ? state.flatSheets : state.weaponLayers);
+      keys.forEach(ensureWeaponOption);
+      $('activeWeapon').value = keys.find(k => k !== 'NONE') || 'NONE';
+      syncWeaponStyleUI($('activeWeapon').value);
+      $('tplStatus').textContent = `${mode} · ${keys.length} 武器表 / weapon sheets · 跳过 / Skipped ${ignored.length} ${ignored.slice(0, 2).join(', ')}`;
+      renderStudio();
+    } catch (error) {
+      if (seq === projectSeq) showToast(error.message);
+    }
+  });
   // Tabs
   document.querySelectorAll('.tab').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -623,85 +764,69 @@ function bindEvents() {
     });
   });
 
-  // File uploads (Mode B & A)
-  $('inBaseGray').addEventListener('change', async (e) => {
-    if (!e.target.files[0]) return;
-    state.baseGray = await fileToRgba(e.target.files[0]);
-    showToast(`base_gray loaded (${state.baseGray.width}×${state.baseGray.height})`);
-    renderStudio();
-  });
-  $('inMaskId').addEventListener('change', async (e) => {
-    if (!e.target.files[0]) return;
-    state.maskId = await fileToRgba(e.target.files[0]);
-    showToast(`mask_id loaded (${state.maskId.width}×${state.maskId.height})`);
-    renderStudio();
-  });
-  $('inWeapGray').addEventListener('change', async (e) => {
-    if (!e.target.files[0]) return;
-    const wt = $('activeWeapon').value;
-    state.weaponLayers[wt] = state.weaponLayers[wt] || {};
-    state.weaponLayers[wt].grayImg = await fileToRgba(e.target.files[0]);
-    showToast(`WEAPON_${wt} gray loaded`);
-    renderStudio();
-  });
-  $('inWeapMask').addEventListener('change', async (e) => {
-    if (!e.target.files[0]) return;
-    const wt = $('activeWeapon').value;
-    state.weaponLayers[wt] = state.weaponLayers[wt] || {};
-    state.weaponLayers[wt].maskImg = await fileToRgba(e.target.files[0]);
-    showToast(`WEAPON_${wt} mask loaded`);
-    renderStudio();
-  });
-  $('inFlatNone').addEventListener('change', async (e) => {
-    if (!e.target.files[0]) return;
-    state.flatSheets.NONE = await fileToRgba(e.target.files[0]);
-    showToast(`Flat NONE loaded (${state.flatSheets.NONE.width}×${state.flatSheets.NONE.height})`);
-    renderStudio();
-  });
-  $('inFlatWeap').addEventListener('change', async (e) => {
-    if (!e.target.files[0]) return;
-    const wt = $('activeWeapon').value;
-    state.flatSheets[wt] = await fileToRgba(e.target.files[0]);
-    showToast(`Flat WEAPON_${wt} loaded`);
-    renderStudio();
-  });
-  $('inFlatHelmetMask').addEventListener('change', async (e) => {
-    if (!e.target.files[0]) return;
-    state.flatHelmetMask = await fileToRgba(e.target.files[0]);
-    showToast('已加载扁平底模 helmet_mask.png');
-    renderStudio();
-  });
-  $('inFlatProfile').addEventListener('change', async (e) => {
-    if (!e.target.files[0]) return;
-    state.flatProfile = await fileToRgba(e.target.files[0]);
-    showToast(`已加载联动侧视图 (${state.flatProfile.width}×${state.flatProfile.height})`);
-    renderStudio();
-  });
-  $('inProfGray').addEventListener('change', async (e) => {
-    if (!e.target.files[0]) return;
-    state.profileBaseGray = await fileToRgba(e.target.files[0]);
-    showToast(`已加载侧视 profile_gray (${state.profileBaseGray.width}×${state.profileBaseGray.height})`);
-    renderStudio();
-  });
-  $('inProfMask').addEventListener('change', async (e) => {
-    if (!e.target.files[0]) return;
-    state.profileMaskId = await fileToRgba(e.target.files[0]);
-    showToast(`已加载侧视 profile_mask (${state.profileMaskId.width}×${state.profileMaskId.height})`);
-    renderStudio();
-  });
-  $('inHgGray').addEventListener('change', async (e) => {
-    if (!e.target.files[0]) return;
-    state.customHeadgear.grayImg = await fileToRgba(e.target.files[0]);
-    $('headgearSelect').value = 'custom';
-    showToast('已加载自定义 headgear_gray.png');
-    renderStudio();
-  });
-  $('inHgMask').addEventListener('change', async (e) => {
-    if (!e.target.files[0]) return;
-    state.customHeadgear.maskImg = await fileToRgba(e.target.files[0]);
-    showToast('已加载自定义 headgear_mask.png');
-    renderStudio();
-  });
+  // Individual layer imports append to a project, never to the demo body.
+  const fields = {
+    inBaseGray: 'baseGray', inMaskId: 'maskId', inFlatHelmetMask: 'flatHelmetMask',
+    inFlatProfile: 'flatProfile', inProfGray: 'profileBaseGray', inProfMask: 'profileMaskId',
+    inFlatNone: 'NONE', inFlatWeap: 'weapon', inWeapGray: 'grayImg', inWeapMask: 'maskImg',
+  };
+  for (const [id, key] of Object.entries(fields)) {
+    $(id).addEventListener('change', async e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      e.target.value = '';
+      const wt = $('activeWeapon').value;
+      const seq = projectSeq;
+      try {
+        const img = await fileToRgba(file);
+        if (seq !== projectSeq) return;
+        const profile = /profile/i.test(key);
+        if (profile) checkProfile(img);
+        else checkGameSheet(img);
+        if ((key.endsWith('Img') || key === 'weapon') && wt === 'NONE') throw new Error('请选择武器 / Select a weapon');
+        if (isDemo) resetProject();
+        if (profile && key !== 'flatProfile') {
+          const other = key === 'profileBaseGray' ? state.profileMaskId : state.profileBaseGray;
+          if (other && other.width !== img.width) throw new Error('侧视图尺寸不一致 / Profile size mismatch');
+        } else if (!profile) {
+          const layers = state.mode === 'flat' ? [...Object.values(state.flatSheets), state.flatHelmetMask]
+            : [state.baseGray, state.maskId, ...Object.values(state.weaponLayers).flatMap(l => [l.grayImg, l.maskImg])];
+          checkGameSheet(img, ...layers);
+        }
+        if (key === 'NONE' || key === 'weapon') {
+          const slot = key === 'NONE' ? 'NONE' : wt;
+          state.flatSheets[slot] = img;
+          if (key === 'NONE' && !state.flatSheets[wt]) {
+            $('activeWeapon').value = 'NONE';
+            syncWeaponStyleUI('NONE');
+          }
+        } else if (key.endsWith('Img')) {
+          (state.weaponLayers[wt] ??= {})[key] = img;
+        } else state[key] = img;
+        if (state.mode === 'masked' && state.baseGray && state.maskId && !state.weaponLayers[wt]?.grayImg) {
+          $('activeWeapon').value = 'NONE';
+          syncWeaponStyleUI('NONE');
+        }
+        $('tplStatus').textContent = `已添加图层 / Added ${file.name}`;
+        renderStudio();
+      } catch (error) { showToast(error.message); }
+    });
+  }
+  for (const [id, key] of [['inHgGray', 'grayImg'], ['inHgMask', 'maskImg']]) {
+    $(id).addEventListener('change', async e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const seq = projectSeq;
+      try {
+        const img = await fileToRgba(file);
+        if (seq !== projectSeq) return;
+        checkGameSheet(img, state.baseGray, ...Object.values(state.flatSheets));
+        state.customHeadgear[key] = img;
+        $('headgearSelect').value = 'custom';
+        renderStudio();
+      } catch (error) { showToast(error.message); }
+    });
+  }
 
   // Add custom weapon slot
   $('btnAddWeapon').addEventListener('click', () => {
@@ -745,10 +870,22 @@ function bindEvents() {
   // Custom seamless camo texture
   $('inCamoTex').addEventListener('change', async (e) => {
     if (!e.target.files[0]) return;
-    state.camoTexture = await fileToRgba(e.target.files[0]);
+    const seq = projectSeq;
+    const texture = await fileToRgba(e.target.files[0]);
+    if (seq !== projectSeq) return;
+    state.camoTexture = texture;
     $('camoMode').value = 'texture';
+    $('camoProcBox').classList.add('hidden');
+    $('camoTexBox').classList.remove('hidden');
     renderStudio();
-    showToast(`迷彩贴图已加载 (${state.camoTexture.width}×${state.camoTexture.height})`);
+    showToast(`已切换为自定义迷彩图 (${state.camoTexture.width}×${state.camoTexture.height})`);
+  });
+
+  $('btnResetProcCamo').addEventListener('click', () => {
+    $('camoMode').value = 'procedural';
+    $('camoProcBox').classList.remove('hidden');
+    $('camoTexBox').classList.add('hidden');
+    renderStudio();
   });
 
   $('camoMode').addEventListener('change', () => {
@@ -758,7 +895,12 @@ function bindEvents() {
     renderStudio();
   });
 
-  $('camoPreset').addEventListener('change', (e) => loadCamoPreset(e.target.value));
+  $('camoPreset').addEventListener('change', (e) => {
+    $('camoMode').value = 'procedural';
+    $('camoProcBox').classList.remove('hidden');
+    $('camoTexBox').classList.add('hidden');
+    loadCamoPreset(e.target.value);
+  });
   $('weaponStyle').addEventListener('change', (e) => loadWeaponStyle(e.target.value));
   $('activeWeapon').addEventListener('change', (e) => {
     syncWeaponStyleUI(e.target.value);
@@ -805,21 +947,24 @@ function bindEvents() {
   });
 
   $('btnExportZip').addEventListener('click', async () => {
-    const pkg = await buildCurrentUnitPackage();
+    let pkg;
+    try { pkg = await buildCurrentUnitPackage(); } catch (error) { return showToast(error.message); }
     if (!pkg.pngCount) return showToast('没有可导出的贴图，请先加载底模');
     const zip = buildZip(pkg.files);
     downloadBytes(zip, `uniform_${pkg.code}.zip`, 'application/zip');
-    showToast(`已打包导出实战兵种包 uniform_${pkg.code}.zip (${pkg.files.length} 个文件)`);
+    showToast(`已导出 uniform_${pkg.code}.zip (${pkg.files.length} 个文件)`);
   });
 
   $('btnAddQueue').addEventListener('click', async () => {
-    const pkg = await buildCurrentUnitPackage();
+    let pkg;
+    try { pkg = await buildCurrentUnitPackage(); } catch (error) { return showToast(error.message); }
     if (!pkg.pngCount) return showToast('请先加载底模再加入队列');
-    const existIdx = state.batchQueue.findIndex((q) => q.code === pkg.code);
+    if (state.batchQueue.some(q => q.layout !== pkg.layout)) return showToast('请用相同的目录结构加入合集 / Layout mismatch');
+    const existIdx = state.batchQueue.findIndex(q => q.code.toLowerCase() === pkg.code.toLowerCase());
     if (existIdx >= 0) state.batchQueue[existIdx] = pkg;
     else state.batchQueue.push(pkg);
     renderQueueUI();
-    showToast(`已加入批量队列：uniform_${pkg.code}（修改制服代号可继续添加下一兵种）`);
+    showToast(`${existIdx >= 0 ? '已更新' : '已加入'}批量队列 uniform_${pkg.code}`);
   });
 
   $('btnExportQueue').addEventListener('click', () => {
@@ -841,39 +986,63 @@ function bindEvents() {
 
   $('btnCopyJson').addEventListener('click', async () => {
     const cfg = getCurrentConfig();
-    const available =
-      state.mode === 'masked'
-        ? ['NONE', ...Object.keys(state.weaponLayers)]
-        : Object.keys(state.flatSheets);
-    const weapons = [...new Set(available)].map((wt) => {
-      if (wt === 'NONE') return { name: 'NONE' };
+    const presetKey = $('camoPreset').value;
+    const preset = CAMO_PRESETS[presetKey];
+    const available = [
+      ...new Set(
+        state.mode === 'masked'
+          ? ['NONE', ...Object.keys(state.weaponLayers)]
+          : Object.keys(state.flatSheets)
+      ),
+    ];
+
+    // Minimal-key recipe: only emit keys that differ from defaults!
+    const recipe = { code: ($('unitCode').value || 'custom').trim() };
+    if (state.mode === 'flat') recipe.mode = 'flat';
+
+    const colorsSame = preset && preset.colors.every((c, i) => c.toLowerCase() === cfg.camo.colors[i].toLowerCase());
+    const camoUnchanged =
+      preset &&
+      colorsSame &&
+      preset.pattern === cfg.camo.pattern &&
+      Math.abs(preset.scale - cfg.camo.scale) < 0.05;
+
+    if (camoUnchanged) {
+      recipe.camo = presetKey;
+    } else {
+      recipe.camo = { pattern: cfg.camo.pattern, scale: cfg.camo.scale, colors: cfg.camo.colors };
+    }
+
+    if (cfg.camo.helmetColor) recipe.helmetColor = cfg.camo.helmetColor;
+    else if (!preset || Math.abs(cfg.camo.helmetBoost - preset.helmetBoost) >= 0.02) recipe.helmetBoost = cfg.camo.helmetBoost;
+
+    if (cfg.pantsColor) recipe.pantsColor = cfg.pantsColor;
+    if (!preset || cfg.webbing.toLowerCase() !== preset.webbing.toLowerCase()) recipe.webbing = cfg.webbing;
+    if (!preset || cfg.skin.toLowerCase() !== preset.skin.toLowerCase()) recipe.skin = cfg.skin;
+    if (!preset || cfg.boots.toLowerCase() !== preset.boots.toLowerCase()) recipe.boots = cfg.boots;
+    if (cfg.patch.toLowerCase() !== '#cc3333') recipe.patch = cfg.patch;
+
+    const weapons = available.map((wt) => {
+      if (wt === 'NONE') return 'NONE';
       const ws = getWeaponStyleFor(wt);
-      return { name: wt, style: ws.style, metal: ws.metal, furniture: ws.furniture };
+      const def = DEFAULT_WEAPON_STYLES[wt] || { style: 'metal_black', ...WEAPON_STYLES.metal_black };
+      const styleDef = WEAPON_STYLES[ws.style] || WEAPON_STYLES.metal_black;
+      const customColors = ws.metal.toLowerCase() !== styleDef.metal.toLowerCase() || ws.furniture.toLowerCase() !== styleDef.furniture.toLowerCase();
+      if (!customColors && ws.style === def.style) return wt;
+      if (!customColors) return { name: wt, style: ws.style };
+      return { name: wt, metal: ws.metal, furniture: ws.furniture };
     });
-    const recipe = {
-      code: ($('unitCode').value || 'custom').trim(),
-      mode: state.mode,
-      camo: {
-        pattern: cfg.camo.pattern,
-        scale: cfg.camo.scale,
-        colors: cfg.camo.colors,
-        helmetBoost: cfg.camo.helmetBoost,
-        helmetColor: cfg.camo.helmetColor,
-      },
-      pantsColor: cfg.pantsColor,
-      webbing: cfg.webbing,
-      skin: cfg.skin,
-      boots: cfg.boots,
-      patch: cfg.patch,
-      weapons,
-    };
+
+    const isDefault5 = weapons.length === 5 && ['NONE', 'RIFLE', 'LMG', 'SMG', 'RPG'].every((k, i) => weapons[i] === k);
+    if (!isDefault5) recipe.weapons = weapons;
+
     const txt = JSON.stringify(recipe, null, 2);
     try {
       await navigator.clipboard.writeText(txt);
-      showToast('已复制完整 JSON 配方（含各武器独立配色）到剪贴板！');
+      showToast(`已复制极简 JSON 配方（仅 ${Object.keys(recipe).length} 个字段）！`);
     } catch {
       downloadBytes(new TextEncoder().encode(txt), `${recipe.code}.recipe.json`, 'application/json');
-      showToast('已下载 JSON 配方文件！');
+      showToast('已下载极简 JSON 配方！');
     }
   });
 
@@ -902,6 +1071,7 @@ function bindEvents() {
   $('btnSendToStudio').addEventListener('click', () => {
     if (!state.extResult) return;
     const wt = $('activeWeapon').value === 'NONE' ? 'RIFLE' : $('activeWeapon').value;
+    try { checkGameSheet(state.extResult.diffImg, state.baseGray); } catch (error) { return showToast(error.message); }
     state.weaponLayers[wt] = { grayImg: state.extResult.diffImg, maskImg: state.extResult.maskImg };
     $('activeWeapon').value = wt;
     syncWeaponStyleUI(wt);
@@ -929,7 +1099,10 @@ function bindEvents() {
   // Tab 3: Profile Packer
   $('inSplitStrip').addEventListener('change', async (e) => {
     if (!e.target.files[0]) return;
+    const seq = projectSeq;
     const stripImg = await fileToRgba(e.target.files[0]);
+    if (seq !== projectSeq) return;
+    try { checkProfile(stripImg); } catch (error) { return showToast(error.message); }
     const split = splitProfileStrip(stripImg);
     const cnt = Object.keys(split).length;
     if (!cnt) return showToast('未检测到有效人物槽位，请确认是 16 格侧视图');
@@ -978,63 +1151,7 @@ function bindEvents() {
     showToast(`已导出 uniform_profile_${code}.png (${state.packedProfile.width}×${state.packedProfile.height})`);
   });
 
-  // Tab 4: Auditor (supports PNGs + optional TXT cross-reference check & whole folder!)
-  async function runAuditFiles(fileList) {
-    const files = [...fileList];
-    if (!files.length) return;
-    const pngEntries = [];
-    const txtEntries = [];
-    for (const f of files) {
-      const rel = f.webkitRelativePath || f.name;
-      const low = f.name.toLowerCase();
-      if (low.endsWith('.png')) {
-        try {
-          pngEntries.push({ name: rel, img: await fileToRgba(f) });
-        } catch {
-          // Ignore corrupt non-PNG silently here; reported if needed
-        }
-      } else if (low.endsWith('.txt')) {
-        txtEntries.push({ name: rel, text: await f.text() });
-      }
-    }
-    const res = auditBatch(pngEntries);
-    const refRes = txtEntries.length ? auditModReferences(txtEntries, pngEntries.map((e) => e.name)) : null;
-    const totalErr = res.errors + (refRes ? refRes.issues.filter((i) => i.level === 'error').length : 0);
-    const totalWarn = res.warnings + (refRes ? refRes.issues.filter((i) => i.level === 'warn').length : 0);
-
-    $('auditSummary').innerHTML = `
-      <div class="stat-pill">PNG 总计: <b>${res.total}</b></div>
-      ${refRes ? `<div class="stat-pill">TXT 配置: <b>${refRes.txtCount}</b></div>` : ''}
-      <div class="stat-pill ${totalErr ? 'err' : 'ok'}">严重错误 / Errors: <b>${totalErr}</b></div>
-      <div class="stat-pill ${totalWarn ? 'warn' : 'ok'}">警告 / Warnings: <b>${totalWarn}</b></div>
-      <div class="stat-pill">重复组 / Duplicates: <b>${res.duplicateGroups.length}</b></div>
-    `;
-
-    if (refRes) {
-      const refIssuesHtml = refRes.issues.length
-        ? `<ul>${refRes.issues.map((i) => `<li style="color:${i.level === 'error' ? '#ff8b8b' : '#ffd479'}">[${i.level}] ${i.msg}</li>`).join('')}</ul>`
-        : '<div style="color:#6ee7a0">✓ 所有 TXT 制服引用均匹配成功！</div>';
-      const orphanHtml = (refRes.orphanFolders.length || refRes.orphanRoots.length)
-        ? `<div class="muted" style="margin-top:6px">未引用死目录 (${refRes.orphanFolders.length}): ${refRes.orphanFolders.slice(0, 12).join(', ') || '无'} · 未引用散图 (${refRes.orphanRoots.length}): ${refRes.orphanRoots.slice(0, 12).join(', ') || '无'}</div>`
-        : '';
-      $('auditRefWrap').innerHTML = `<div class="ref-box"><b>跨文件引用核查（Data/*.txt ↔ Uniforms PNG）</b>${refIssuesHtml}${orphanHtml}</div>`;
-    } else {
-      $('auditRefWrap').innerHTML = '';
-    }
-
-    const rowsHtml = res.reports
-      .map((r) => {
-        const iss = r.issues.length
-          ? r.issues.map((i) => `<span style="color:${i.level === 'error' ? '#ff8b8b' : '#ffd479'}">[${i.level}] ${i.msg}</span>`).join('<br/>')
-          : '<span style="color:#6ee7a0">✓ OK</span>';
-        return `<tr><td>${r.name}</td><td>${r.width}×${r.height}</td><td>${r.kind}</td><td>${r.populatedCells}/${r.totalCells}</td><td>${r.whiteFringePx}</td><td>${iss}</td></tr>`;
-      })
-      .join('');
-    $('auditTableWrap').innerHTML = `<table class="audit-table"><thead><tr><th>文件</th><th>尺寸</th><th>类型</th><th>有效格</th><th>白边px</th><th>诊断</th></tr></thead><tbody>${rowsHtml}</tbody></table>`;
-  }
-
-  $('inAuditFiles').addEventListener('change', (e) => runAuditFiles(e.target.files));
-  $('inAuditDir').addEventListener('change', (e) => runAuditFiles(e.target.files));
+  bindAudit();
 }
 
 // Init

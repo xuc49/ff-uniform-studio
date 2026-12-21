@@ -15,6 +15,7 @@ function fnv1aHash(bytes) {
 }
 
 export function detectSpriteKind(w, h) {
+  if (w <= 0 || h <= 0) return { kind: 'unknown', cols: 0, rows: 0, scale: 1 };
   if (w % 1024 === 0 && h % 110 === 0 && w / 1024 === h / 110) return { kind: 'profile_new', cols: 16, rows: 1, scale: w / 1024 };
   if (w === 1024 && h === 220) return { kind: 'profile_legacy', cols: 16, rows: 2, scale: 1 };
   if (w % 448 === 0 && h % 110 === 0 && w / 448 === h / 110) return { kind: 'profile_inside_vehicle', cols: 7, rows: 1, scale: w / 448 };
@@ -22,7 +23,7 @@ export function detectSpriteKind(w, h) {
   if (w === 384 && h === 768) return { kind: 'game_legacy', cols: 6, rows: 12, scale: 1 };
   if (w === 700 && h === 100) return { kind: 'ranks', cols: 0, rows: 0, scale: 1 };
   if (w % 64 === 0 && h % 110 === 0 && w / 64 === h / 110) return { kind: 'profile_single', cols: 1, rows: 1, scale: w / 64 };
-  if (w === 68 && h === 110) return { kind: 'profile_single', cols: 1, rows: 1, scale: 1 };
+  if ((w === 60 || w === 68) && h === 110) return { kind: 'profile_single', cols: 1, rows: 1, scale: 1 };
   return { kind: 'unknown', cols: 0, rows: 0, scale: 1 };
 }
 
@@ -39,6 +40,7 @@ export function auditSpriteImage(name, img) {
   if (/[\u4e00-\u9fa5]/.test(base)) {
     issues.push({ level: 'warn', code: 'NON_ASCII_NAME', msg: `含中文文件名（引擎可能无法识别）/ Non-ASCII filename: ${base}` });
   }
+  if (w === 60 && h === 110) issues.push({ level: 'warn', code: 'CHECK_OVERRIDE', msg: '特殊单格尺寸，请核对目标版本 / Check profile override' });
   if (info.kind === 'unknown') {
     issues.push({ level: 'error', code: 'BAD_DIM', msg: `非标准尺寸 / Non-standard size: ${w}x${h}` });
   }
@@ -143,17 +145,29 @@ export function auditSpriteImage(name, img) {
 
 export function auditBatch(entries) {
   const reports = entries.map((e) => auditSpriteImage(e.name, e.img));
+  return summarizeReports(reports);
+}
+
+export function failedReport(name, error) {
+  return { name, kind: 'unreadable', issues: [{ level: 'error', code: 'DECODE_FAILED',
+    msg: '无法读取 / Decode failed: ' + (error?.message || name) }] };
+}
+
+export function summarizeReports(reports) {
   const byHash = new Map();
   for (const r of reports) {
-    const arr = byHash.get(r.hash) || [];
+    if (!r.hash) continue;
+    const key = `${r.width}x${r.height}:${r.hash}`;
+    const arr = byHash.get(key) || [];
     arr.push(r.name);
-    byHash.set(r.hash, arr);
+    byHash.set(key, arr);
   }
   const duplicateGroups = [...byHash.values()].filter((g) => g.length > 1);
   const errors = reports.reduce((s, r) => s + r.issues.filter((i) => i.level === 'error').length, 0);
   const warnings = reports.reduce((s, r) => s + r.issues.filter((i) => i.level === 'warn').length, 0);
   return {
     total: reports.length,
+    failed: reports.filter(r => r.kind === 'unreadable').length,
     errors,
     warnings,
     duplicateGroups,
@@ -168,30 +182,29 @@ export function auditBatch(entries) {
  * @param {Array<{ name: string, text: string }>} txtEntries
  * @param {string[]} pngPaths - relative paths under Uniforms/ (e.g. "uniform_pak/uniform_profile_pak.png" or "01p.png")
  */
-export function auditModReferences(txtEntries, pngPaths) {
-  const normPngs = pngPaths.map((p) => p.replace(/\\/g, '/').replace(/^.*Uniforms\//i, ''));
-  const pngSet = new Set(normPngs);
-  const pngLower = new Map(normPngs.map((p) => [p.toLowerCase(), p]));
-  const folders = new Map(); // folderName => Set(fileNames)
-
-  for (const p of normPngs) {
-    const slash = p.indexOf('/');
-    if (slash > 0) {
-      const fn = p.slice(0, slash);
-      const sub = p.slice(slash + 1);
-      if (!folders.has(fn)) folders.set(fn, new Set());
-      folders.get(fn).add(sub);
-    }
+export function auditModReferences(txtEntries, pngPaths, basePaths = null) {
+  const normalize = p => p.replace(/\\/g, '/').replace(/^(?:.*\/)?Uniforms\//i, '');
+  const normPngs = pngPaths.map(normalize);
+  const local = new Set(normPngs);
+  const pngSet = new Set([...normPngs, ...(basePaths || []).map(normalize)]);
+  const fallback = new Set();
+  function exists(p) {
+    if (!pngSet.has(p)) return false;
+    if (!local.has(p)) fallback.add(p);
+    return true;
   }
-
-  const folderLower = new Map([...folders.keys()].map((k) => [k.toLowerCase(), k]));
+  const pngLower = new Map([...pngSet].map((p) => [p.toLowerCase(), p]));
+  const directories = paths => new Set(paths.filter(p => p.includes('/')).map(p => p.split('/')[0]));
+  const folders = directories([...pngSet]);
+  const folderLower = new Map([...folders].map(k => [k.toLowerCase(), k]));
   const refs = { uniform: new Map(), uniform_profile: new Map(), uniform_game: new Map(), uniform_ranks: new Map() };
 
   for (const entry of txtEntries || []) {
+    const text = entry.text.replace(/\/\/[^\r\n]*/g, '').replace(/<comment>[\s\S]*?<\/comment>/gi, '');
     for (const tag of Object.keys(refs)) {
       const re = new RegExp(`<${tag}>([^<\\r\\n]+)</${tag}>`, 'gi');
       let m;
-      while ((m = re.exec(entry.text)) !== null) {
+      while ((m = re.exec(text)) !== null) {
         const val = m[1].trim();
         if (!refs[tag].has(val)) refs[tag].set(val, []);
         refs[tag].get(val).push(entry.name);
@@ -223,10 +236,10 @@ export function auditModReferences(txtEntries, pngPaths) {
       }
       continue;
     }
-    const sub = folders.get(expectedFolder);
-    const hasProf = sub.has(`uniform_profile_${code}.png`);
-    const hasNone = sub.has(`uniform_game_${code}_WEAPON_NONE.png`);
-    const hasRifle = sub.has(`uniform_game_${code}_WEAPON_RIFLE.png`);
+    const has = file => exists(expectedFolder + '/' + file);
+    const hasProf = has(`uniform_profile_${code}.png`);
+    const hasNone = has(`uniform_game_${code}_WEAPON_NONE.png`);
+    const hasRifle = has(`uniform_game_${code}_WEAPON_RIFLE.png`);
     if (!hasProf) issues.push({ level: 'error', code: 'MISSING_PROFILE', msg: `${expectedFolder}/ 缺少 uniform_profile_${code}.png` });
     if (!hasNone) issues.push({ level: 'warn', code: 'MISSING_NONE', msg: `${expectedFolder}/ 缺少 uniform_game_${code}_WEAPON_NONE.png` });
     if (!hasRifle) issues.push({ level: 'warn', code: 'MISSING_RIFLE', msg: `${expectedFolder}/ 缺少 uniform_game_${code}_WEAPON_RIFLE.png` });
@@ -236,9 +249,9 @@ export function auditModReferences(txtEntries, pngPaths) {
   for (const tag of ['uniform_profile', 'uniform_game', 'uniform_ranks']) {
     for (const [fn, users] of refs[tag].entries()) {
       usedFilesLower.add(fn.toLowerCase());
-      if (!pngSet.has(fn)) {
+      if (!exists(fn)) {
         const withPng = `${fn}.png`;
-        if (pngSet.has(withPng)) {
+        if (exists(withPng)) {
           issues.push({
             level: 'error',
             code: 'MISSING_EXT',
@@ -259,10 +272,18 @@ export function auditModReferences(txtEntries, pngPaths) {
   }
 
   // Detect orphan folders & root files
-  const orphanFolders = [...folders.keys()].filter((f) => !usedFoldersLower.has(f.toLowerCase()));
+  const modDirs = directories(normPngs);
+  const orphanFolders = [...modDirs].filter((f) => !usedFoldersLower.has(f.toLowerCase()));
   const orphanRoots = normPngs.filter((p) => !p.includes('/') && !usedFilesLower.has(p.toLowerCase()));
 
+  for (const issue of issues) {
+    if (!basePaths && ['MISSING_UNIFORM_FOLDER','MISSING_FILE','MISSING_PROFILE','MISSING_NONE','MISSING_RIFLE'].includes(issue.code)) {
+      issue.level = 'warn';
+      issue.msg += '（未提供基础目录，待核对 / Base not supplied）';
+    }
+  }
   return {
+    fallback: [...fallback],
     txtCount: (txtEntries || []).length,
     referencedUniforms: refs.uniform.size,
     issues,

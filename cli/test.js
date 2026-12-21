@@ -125,7 +125,7 @@ const cleanedBg = removeSolidBackground(synthFrame, 36);
 assert.equal(cleanedBg.data[3], 0, 'Corner background should become transparent');
 assert.equal(cleanedBg.data[(100 * 120 + 60) * 4 + 3], 255, 'Soldier center must remain opaque');
 
-// Verify Firefight engine-accurate 16-slot mapping (v0.2.1)
+// Verify configured 16-slot mapping (v0.2.1)
 assert.equal(PROFILE_SLOTS[3].key, 'SEMI_RIFLE');
 assert.equal(PROFILE_SLOTS[4].key, 'AUTO_RIFLE');
 assert.equal(PROFILE_SLOTS[6].key, 'CARBINE');
@@ -248,8 +248,10 @@ assert.ok(refAudit.issues.some((i) => i.code === 'MISSING_PROFILE' && i.msg.incl
 assert.deepEqual(refAudit.orphanFolders, ['uniform_unused']);
 assert.deepEqual(refAudit.orphanRoots, ['dead_root.png']);
 
-console.log('ALL v0.3.0 TESTS PASSED!');
+console.log('Core tests passed');
 console.log(`  Mode B 1x/2x HD + Synced 16-Slot Profile + Pants Split + Headgear: OK`);
 console.log(`  Mode A Adaptive Luminance + Synced Flat Profile + Weapon Diff (${extractedPx}px): OK`);
 console.log(`  Profile Posture-Aware 16-Slot (1x/2x HD) + Magic-Wand BG + Split: OK`);
-console.log(`  Battle-Ready Squad XML + ZIP (${(zipBytes.length / 1024).toFixed(1)}KB) + Cross-Ref Auditor: OK (Errors: ${audit.errors})`);
+console.log(`  Squad draft + ZIP (${(zipBytes.length / 1024).toFixed(1)}KB) + Cross-Ref Auditor: OK (Errors: ${audit.errors})`);
+
+await import('./regression.js');

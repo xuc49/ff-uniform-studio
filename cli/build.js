@@ -10,7 +10,8 @@ import { CAMO_PRESETS, SKIN_PRESETS, extractPaletteFromProfile } from '../src/co
 import { redressFlat, redressMasked, redressProfileFlat, redressProfileMasked } from '../src/core/redress.js';
 import { applyWeaponDiff } from '../src/core/weapon-diff.js';
 import { packProfileStrip } from '../src/core/profile-packer.js';
-import { auditBatch } from '../src/core/auditor.js';
+import { checkCode, unitPaths } from '../src/core/project.js';
+import { auditSpriteImage, summarizeReports } from '../src/core/auditor.js';
 import { generateSquadXml } from '../src/core/squad-xml.js';
 
 const manifestPath = process.argv[2];
@@ -56,12 +57,48 @@ function buildCamoConfig(unit) {
   return cfg;
 }
 
-const allAuditEntries = [];
+const AUTO_WEAPON_STYLE = {
+  RIFLE: 'g3_olive',
+  LMG: 'metal_black',
+  SMG: 'ak_wood',
+  RPG: 'rpg_olive',
+};
+
+function discoverDefaultWeapons(tplDir, mode) {
+  if (mode === 'masked') {
+    const wDir = path.join(tplDir, 'weapons');
+    if (!fs.existsSync(wDir)) return ['NONE'];
+    const found = fs.readdirSync(wDir)
+      .map((f) => f.match(/^WEAPON_(.+)_gray\.png$/i))
+      .filter(Boolean)
+      .map((m) => m[1].toUpperCase())
+      .filter((k) => k !== 'NONE');
+    return ['NONE', ...found];
+  } else {
+    if (!fs.existsSync(tplDir)) return ['NONE', 'RIFLE', 'LMG'];
+    const found = fs.readdirSync(tplDir)
+      .map((f) => f.match(/^WEAPON_(.+)\.png$/i))
+      .filter(Boolean)
+      .map((m) => m[1].toUpperCase())
+      .filter((k) => k !== 'NONE');
+    return ['NONE', ...found];
+  }
+}
+
+const reports = [];
+const codes = new Set();
+for (const unit of manifest.units || []) {
+  const key = checkCode(unit.code).toLowerCase();
+  if (codes.has(key)) throw new Error('Duplicate unit: ' + key);
+  codes.add(key);
+}
 
 for (const unit of manifest.units || []) {
   const code = unit.code;
   if (!code) throw new Error('Every unit entry must specify "code"');
-  const unitOut = path.join(outRoot, `uniform_${code}`);
+  const paths = unitPaths(code, manifest.layout);
+  const unitOut = path.join(outRoot, paths.dir);
+  const usedWeapons = [];
   fs.mkdirSync(unitOut, { recursive: true });
 
   const camo = buildCamoConfig(unit);
@@ -84,11 +121,12 @@ for (const unit of manifest.units || []) {
   if (mode === 'masked') {
     const baseGray = readPng(path.join(tplDir, 'base_gray.png'));
     const maskId = readPng(path.join(tplDir, 'mask_id.png'));
-    const weapons = unit.weapons || [{ name: 'NONE' }, { name: 'RIFLE', style: 'g3_olive' }, { name: 'LMG', style: 'metal_black' }];
+    const weapons = unit.weapons || discoverDefaultWeapons(tplDir, 'masked');
 
     for (const wEntry of weapons) {
       const wSpec = typeof wEntry === 'string' ? { name: wEntry } : wEntry;
-      const wName = wSpec.name.replace(/^WEAPON_/, '');
+      const wName = checkCode(wSpec.name.replace(/^WEAPON_/, ''));
+      if (usedWeapons.includes(wName)) throw new Error('Duplicate weapon: ' + wName);
       let weaponLayer = null;
 
       if (wName !== 'NONE') {
@@ -115,13 +153,14 @@ for (const unit of manifest.units || []) {
         webbing,
         boots,
         patch,
-        weaponStyle: wSpec.style || 'metal_black',
+        weaponStyle: wSpec.style || AUTO_WEAPON_STYLE[wName] || 'metal_black',
         weaponMetal: wSpec.metal,
         weaponFurniture: wSpec.furniture,
       });
       const fileName = `uniform_game_${code}_WEAPON_${wName}.png`;
+      usedWeapons.push(wName);
       writePng(path.join(unitOut, fileName), outImg);
-      allAuditEntries.push({ name: `uniform_${code}/${fileName}`, img: outImg });
+      reports.push(auditSpriteImage(`${paths.dir}/${fileName}`, outImg));
       console.log(`  + ${fileName} (${outImg.width}x${outImg.height})`);
     }
   } else if (mode === 'flat') {
@@ -143,10 +182,12 @@ for (const unit of manifest.units || []) {
       flatOptions: unit.flatOptions,
     });
 
-    const weapons = unit.weapons || [{ name: 'NONE' }, { name: 'RIFLE' }, { name: 'LMG' }];
+    const weapons = unit.weapons || discoverDefaultWeapons(tplDir, 'flat');
     for (const wEntry of weapons) {
       const wSpec = typeof wEntry === 'string' ? { name: wEntry } : wEntry;
-      const wName = wSpec.name.replace(/^WEAPON_/, '');
+      const wName = checkCode(wSpec.name.replace(/^WEAPON_/, ''));
+      if (usedWeapons.includes(wName)) throw new Error('Duplicate weapon: ' + wName);
+      const effStyle = wSpec.style || AUTO_WEAPON_STYLE[wName] || 'metal_black';
       let outImg;
 
       if (wName === 'NONE') {
@@ -155,7 +196,7 @@ for (const unit of manifest.units || []) {
         outImg = applyWeaponDiff(dressedNone, readPng(resolvePath(wSpec.diffPath)), {
           camo,
           skin,
-          weaponStyle: wSpec.style || 'metal_black',
+          weaponStyle: effStyle,
           weaponMetal: wSpec.metal,
           weaponFurniture: wSpec.furniture,
         });
@@ -177,16 +218,17 @@ for (const unit of manifest.units || []) {
           webbing,
           boots,
           patch,
-          weaponStyle: wSpec.style || 'metal_black',
+          weaponStyle: effStyle,
           weaponMetal: wSpec.metal,
           weaponFurniture: wSpec.furniture,
-          flatOptions: { ...unit.flatOptions, splitFurnitureByLum: wSpec.splitFurnitureByLum },
+          flatOptions: { ...unit.flatOptions, splitFurnitureByLum: wSpec.splitFurnitureByLum ?? (wName === 'RIFLE' || wName.startsWith('RIFLE_')) },
         });
       }
 
       const fileName = `uniform_game_${code}_WEAPON_${wName}.png`;
+      usedWeapons.push(wName);
       writePng(path.join(unitOut, fileName), outImg);
-      allAuditEntries.push({ name: `uniform_${code}/${fileName}`, img: outImg });
+      reports.push(auditSpriteImage(`${paths.dir}/${fileName}`, outImg));
       console.log(`  + ${fileName} (${outImg.width}x${outImg.height})`);
     }
   } else {
@@ -202,7 +244,7 @@ for (const unit of manifest.units || []) {
     const pImg = readPng(resolvePath(unit.profileCopy));
     const fileName = `uniform_profile_${code}.png`;
     writePng(path.join(unitOut, fileName), pImg);
-    allAuditEntries.push({ name: `uniform_${code}/${fileName}`, img: pImg });
+    reports.push(auditSpriteImage(`${paths.dir}/${fileName}`, pImg));
     console.log(`  + ${fileName} (copied ${pImg.width}x${pImg.height})`);
   } else if (unit.profileSlots) {
     const slotImgs = {};
@@ -234,7 +276,7 @@ for (const unit of manifest.units || []) {
     }
     const fileName = `uniform_profile_${code}.png`;
     writePng(path.join(unitOut, fileName), packed);
-    allAuditEntries.push({ name: `uniform_${code}/${fileName}`, img: packed });
+    reports.push(auditSpriteImage(`${paths.dir}/${fileName}`, packed));
     console.log(`  + ${fileName} (packed ${packed.width}x${packed.height})`);
   } else if (unit.profileGray || (mode === 'masked' && unit.syncProfile !== false && fs.existsSync(autoProfGray) && fs.existsSync(autoProfMask))) {
     const pGray = readPng(unit.profileGray ? resolvePath(unit.profileGray) : autoProfGray);
@@ -252,7 +294,7 @@ for (const unit of manifest.units || []) {
     });
     const fileName = `uniform_profile_${code}.png`;
     writePng(path.join(unitOut, fileName), profOut);
-    allAuditEntries.push({ name: `uniform_${code}/${fileName}`, img: profOut });
+    reports.push(auditSpriteImage(`${paths.dir}/${fileName}`, profOut));
     console.log(`  + ${fileName} (synced masked profile ${profOut.width}x${profOut.height})`);
   } else if (unit.profileFlat || (mode === 'flat' && unit.syncProfile !== false && fs.existsSync(autoProfFlat))) {
     const pFlat = readPng(unit.profileFlat ? resolvePath(unit.profileFlat) : autoProfFlat);
@@ -269,28 +311,32 @@ for (const unit of manifest.units || []) {
     });
     const fileName = `uniform_profile_${code}.png`;
     writePng(path.join(unitOut, fileName), profOut);
-    allAuditEntries.push({ name: `uniform_${code}/${fileName}`, img: profOut });
+    reports.push(auditSpriteImage(`${paths.dir}/${fileName}`, profOut));
     console.log(`  + ${fileName} (synced flat profile ${profOut.width}x${profOut.height})`);
   }
 
-  if (unit.emitSquadXml || manifest.emitSquadXml) {
-    const infDir = path.join(outRoot, 'Data', 'Infantry');
+  if (paths.squad && (unit.emitSquadXml ?? manifest.emitSquadXml)) {
+    if (!usedWeapons.some(w => w.toUpperCase() !== 'NONE')) {
+      console.warn('Skipped squad draft: no armed sheets');
+      continue;
+    }
+    const infDir = path.dirname(path.join(outRoot, paths.squad));
     fs.mkdirSync(infDir, { recursive: true });
-    const xmlName = `${code}-Infantry Section.txt`;
+    const xmlName = path.basename(paths.squad);
     const xml = generateSquadXml({
       code,
       longName: unit.longName,
       shortName: unit.shortName,
       nationality: unit.nationality,
       quality: unit.quality,
-      weapons: unit.weapons,
+      weapons: usedWeapons,
     });
     fs.writeFileSync(path.join(infDir, xmlName), xml, 'utf8');
     console.log(`  + Data/Infantry/${xmlName}`);
   }
 }
 
-const report = auditBatch(allAuditEntries);
+const report = summarizeReports(reports);
 console.log(`\n=== Build Audit Summary ===`);
 console.log(`Total PNGs: ${report.total} | Errors: ${report.errors} | Warnings: ${report.warnings} | Duplicate Groups: ${report.duplicateGroups.length}`);
 if (report.errors > 0 || report.warnings > 0) {
@@ -298,3 +344,5 @@ if (report.errors > 0 || report.warnings > 0) {
     for (const i of r.issues) console.log(`  [${i.level.toUpperCase()}] ${r.name}: ${i.msg}`);
   }
 }
+
+if (!report.total || report.errors) process.exitCode = 1;

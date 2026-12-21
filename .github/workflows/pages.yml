@@ -32,13 +32,20 @@ jobs:
       - name: Run self-test suite
         run: node cli/test.js
 
+      - name: Stage web application only
+        run: |
+          mkdir -p _site/src/core _site/src/web
+          cp index.html .nojekyll _site/
+          cp src/core/*.js _site/src/core/
+          cp src/web/*.js src/web/style.css _site/src/web/
+
       - name: Setup Pages
         uses: actions/configure-pages@v5
 
       - name: Upload static site artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: "."
+          path: "_site"
 
       - name: Deploy to GitHub Pages
         id: deployment

@@ -1,3 +1,4 @@
+import { checkProfile } from './project.js';
 // 16-Slot Side-Profile Auto-Packer (uniform_profile_<code>.png)
 // Auto-trims, defringes white halos, scales to uniform height, locks foot baseline (footY = 107),
 // and fills all 16 slots cleanly (zero WW2 leftover slots!).
@@ -168,9 +169,10 @@ export function removeSolidBackground(img, tolerance = 36) {
  * into individual per-slot RGBA images for selective editing / replacing WW2 leftover slots!
  */
 export function splitProfileStrip(img) {
+  checkProfile(img);
   const cols = 16;
   const slotW = Math.floor(img.width / cols);
-  const slotH = img.height === 220 && img.width === 1024 ? 110 : img.height;
+  const slotH = img.height;
   const slots = {};
   for (let c = 0; c < cols; c++) {
     const data = new Uint8Array(slotW * slotH * 4);

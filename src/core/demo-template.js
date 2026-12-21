@@ -90,7 +90,7 @@ function drawWeaponToPose(wGray, wMask, ox, oy, row, col, weaponType, s) {
 
   // Determine gun line (butt -> muzzle) by row pose
   let bx, by, mx, my, thick;
-  const phase = (col / 5) * Math.PI * 2;
+  const phase = (col / 6) * Math.PI * 2;
   if (row === 0) {
     // Dropped beside fallen body
     bx = cx + 8 * s; by = cy + 6 * s;

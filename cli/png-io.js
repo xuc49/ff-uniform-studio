@@ -28,6 +28,8 @@ export function decodePngBuffer(buf) {
   if (buf.length < 33 || buf[0] !== 0x89 || buf[1] !== 0x50 || buf[2] !== 0x4e || buf[3] !== 0x47) {
     throw new Error('Invalid PNG header');
   }
+  if (buf.readUInt32BE(4) !== 0x0d0a1a0a) throw new Error('Invalid PNG signature');
+  let ended = false;
   let pos = 8;
   let width = 0;
   let height = 0;
@@ -41,7 +43,10 @@ export function decodePngBuffer(buf) {
     const len = buf.readUInt32BE(pos);
     const type = buf.toString('ascii', pos + 4, pos + 8);
     const start = pos + 8;
+    if (start + len + 4 > buf.length || crc32(buf.subarray(pos + 4, start + len)) !== buf.readUInt32BE(start + len))
+      throw new Error('Damaged PNG chunk: ' + type);
     if (type === 'IHDR') {
+      if (len !== 13 || buf[start + 12] !== 0) throw new Error('Invalid or interlaced PNG');
       width = buf.readUInt32BE(start);
       height = buf.readUInt32BE(start + 4);
       bitDepth = buf[start + 8];
@@ -53,17 +58,21 @@ export function decodePngBuffer(buf) {
     } else if (type === 'IDAT') {
       idats.push(buf.subarray(start, start + len));
     } else if (type === 'IEND') {
+      ended = true;
       break;
     }
     pos += 12 + len;
   }
 
+  if (!ended || !width || !height || !idats.length || (colorType === 3 && !palette)) throw new Error('Incomplete PNG');
   if (bitDepth !== 8) throw new Error(`Unsupported PNG bitDepth=${bitDepth} (only 8-bit supported)`);
   const channels = colorType === 6 ? 4 : colorType === 2 ? 3 : colorType === 4 ? 2 : colorType === 0 || colorType === 3 ? 1 : 0;
   if (!channels) throw new Error(`Unsupported PNG colorType=${colorType}`);
 
-  const raw = zlib.inflateSync(Buffer.concat(idats));
   const stride = width * channels;
+  const expected = (stride + 1) * height;
+  const raw = zlib.inflateSync(Buffer.concat(idats), { maxOutputLength: expected });
+  if (raw.length !== expected) throw new Error('Incomplete PNG pixels');
   const unfiltered = new Uint8Array(height * stride);
 
   for (let y = 0; y < height; y++) {

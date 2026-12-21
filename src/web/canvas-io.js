@@ -15,7 +15,9 @@ export async function fileToRgba(file) {
     const ctx = cv.getContext('2d');
     ctx.drawImage(img, 0, 0);
     const id = ctx.getImageData(0, 0, cv.width, cv.height);
-    return { width: cv.width, height: cv.height, data: new Uint8Array(id.data.buffer) };
+    const result = { width: cv.width, height: cv.height, data: new Uint8Array(id.data.buffer) };
+    cv.width = cv.height = 0;
+    return result;
   } finally {
     URL.revokeObjectURL(url);
   }
