@@ -9,7 +9,7 @@
 <body>
   <header class="topbar">
     <div class="brand">
-      <span class="badge">MIT v0.2</span>
+      <span class="badge">MIT v0.3</span>
       <h1>FF-Uniform-Studio</h1>
       <span class="subtitle" data-i18n="subtitle">开源通用步兵贴图工坊 · 双管线 (扁平 / Blender 无损)</span>
     </div>
@@ -68,23 +68,30 @@
 
         <!-- Mode B Inputs -->
         <div id="modeBInputs" class="upload-box">
-          <div class="hint" data-i18n="modeBHint">模式 B 无损直通：上传 3D 渲染灰阶图 + 纯色 mask_id.png + 独立武器层（支持 1×/2×/4× 任意倍率）</div>
+          <div class="hint" data-i18n="modeBHint">模式 B 无损直通：上传 3D 渲染灰阶图 + 纯色 mask_id.png + 独立武器层与可选侧视灰模（支持 1×/2×/4×）</div>
           <div class="file-grid">
             <label class="file-btn"><span>base_gray.png</span><input id="inBaseGray" type="file" accept="image/png" /></label>
             <label class="file-btn"><span>mask_id.png</span><input id="inMaskId" type="file" accept="image/png" /></label>
             <label class="file-btn"><span data-i18n="weaponGray">当前武器 gray.png</span><input id="inWeapGray" type="file" accept="image/png" /></label>
             <label class="file-btn"><span data-i18n="weaponMask">当前武器 mask.png</span><input id="inWeapMask" type="file" accept="image/png" /></label>
+            <label class="file-btn"><span>可选 profile_gray.png</span><input id="inProfGray" type="file" accept="image/png" /></label>
+            <label class="file-btn"><span>可选 profile_mask.png</span><input id="inProfMask" type="file" accept="image/png" /></label>
           </div>
         </div>
 
         <!-- Mode A Inputs -->
         <div id="modeAInputs" class="upload-box hidden">
-          <div class="hint" data-i18n="modeAHint">模式 A 扁平自动分区：导入任意标准 6×5 扁平表（NONE 为必需，其余武器自动差分分离；支持全 5 行头盔识别或上传可选头盔遮罩）</div>
+          <div class="hint" data-i18n="modeAHint">模式 A 扁平自动分区：导入任意标准 6×5 扁平表与可选 16 格侧视图（自适应暗底模明度归一、防黑斑）</div>
           <div class="file-grid">
             <label class="file-btn"><span>WEAPON_NONE.png</span><input id="inFlatNone" type="file" accept="image/png" /></label>
             <label class="file-btn"><span data-i18n="flatWeaponFile">当前武器表 .png</span><input id="inFlatWeap" type="file" accept="image/png" /></label>
             <label class="file-btn"><span data-i18n="flatHelmetMask">可选 helmet_mask.png</span><input id="inFlatHelmetMask" type="file" accept="image/png" /></label>
+            <label class="file-btn"><span data-i18n="flatProfileFile">可选 uniform_profile.png</span><input id="inFlatProfile" type="file" accept="image/png" /></label>
           </div>
+          <label class="field" style="margin-top:8px">
+            <span><span data-i18n="flatContrast">底模阴影柔化 / 明度对比</span>: <b id="lblFlatContrast">0.72</b></span>
+            <input id="flatContrast" type="range" min="0.40" max="1.05" step="0.02" value="0.72" />
+          </label>
         </div>
 
         <hr />
@@ -207,10 +214,30 @@
 
         <hr />
 
+        <div class="row-2" style="margin-bottom:8px">
+          <label class="field check-inline" style="padding-top:0">
+            <input id="chkSyncProfile" type="checkbox" checked />
+            <span data-i18n="syncProfileOpt">🔗 同步换装 16 格侧视图</span>
+          </label>
+          <label class="field check-inline" style="padding-top:0">
+            <input id="chkEmitXml" type="checkbox" checked />
+            <span data-i18n="emitXmlOpt">📄 附带可运行兵种 XML</span>
+          </label>
+        </div>
+
         <div class="export-bar">
           <button id="btnExportCurrent" class="btn btn-primary" data-i18n="exportCur">导出当前透明 PNG</button>
-          <button id="btnExportZip" class="btn btn-accent" data-i18n="exportZip">📦 一键导出全套 ZIP</button>
+          <button id="btnExportZip" class="btn btn-accent" data-i18n="exportZip">📦 一键导出实战兵种包 ZIP</button>
           <button id="btnCopyJson" class="btn btn-ghost" data-i18n="copyJson">复制 JSON 配方</button>
+        </div>
+
+        <div class="queue-box">
+          <div class="export-bar">
+            <button id="btnAddQueue" class="btn btn-sm btn-ghost" data-i18n="addQueue">➕ 加入阵营批量队列</button>
+            <button id="btnExportQueue" class="btn btn-sm btn-accent" disabled><span data-i18n="exportQueue">📦 导出队列合集 ZIP</span> (<b id="lblQueueCount">0</b>)</button>
+            <button id="btnClearQueue" class="btn btn-sm btn-ghost" disabled data-i18n="clearQueue">清空队列</button>
+          </div>
+          <div id="queueList" class="queue-chips"></div>
         </div>
       </section>
 
@@ -248,6 +275,14 @@
         </div>
         <div class="sheet-wrap">
           <canvas id="sheetCanvas"></canvas>
+        </div>
+
+        <div class="section-head" style="margin-top:14px">
+          <h2 data-i18n="syncedProfTitle">联动 16 格侧视图实时预览 (uniform_profile)</h2>
+          <span id="syncProfileInfo" class="muted">1024×110 · 16 Slots</span>
+        </div>
+        <div class="sheet-wrap">
+          <canvas id="syncProfileCanvas"></canvas>
         </div>
       </section>
     </div>
@@ -292,6 +327,7 @@
             <span data-i18n="importStrip">✂️ 导入已有 16 格图拆解</span>
             <input id="inSplitStrip" type="file" accept="image/png" hidden />
           </label>
+          <button id="btnApplyStudioCamo" class="btn btn-primary" data-i18n="applyStudioCamo">🎨 套用工坊当前迷彩重绘</button>
           <button id="btnClearSlots" class="btn btn-ghost" data-i18n="clearSlots">清空全部</button>
           <button id="btnExportProfile" class="btn btn-accent" data-i18n="exportProf">导出 uniform_profile.png</button>
         </div>
@@ -303,14 +339,26 @@
         <label class="field check-inline"><input id="profAutoFill" type="checkbox" checked /><span data-i18n="autoFill">智能补齐未传槽位（防二战穿帮）</span></label>
         <label class="field check-inline"><input id="profDefringe" type="checkbox" checked /><span data-i18n="defringe">自动清理半透明白边</span></label>
       </div>
-      <div class="row-2" style="margin-bottom:12px">
-        <label class="field check-inline" style="padding-top:4px"><input id="profRemoveBg" type="checkbox" checked /><span data-i18n="removeBg">✨ 自动魔棒抠除纯色底（适合 AI 生图/截图单帧）</span></label>
+      <div class="row-4" style="margin-bottom:12px">
+        <label class="field check-inline" style="padding-top:4px"><input id="profRemoveBg" type="checkbox" checked /><span data-i18n="removeBg">✨ 自动魔棒抠纯色底</span></label>
         <label class="field"><span><span data-i18n="bgTol">抠底容差</span>: <b id="lblBgTol">36</b></span><input id="profBgTol" type="range" min="10" max="85" value="36" /></label>
+        <label class="field check-inline" style="padding-top:4px"><input id="profPostureScale" type="checkbox" checked /><span data-i18n="postureScale">🧎 跪姿(12)/坐姿(15)自适应身高</span></label>
+        <label class="field">
+          <span data-i18n="profScale">输出倍率 (兼容 FF Plus)</span>
+          <select id="profScale">
+            <option value="1" selected>1× 原版 (1024×110)</option>
+            <option value="2">2× 高清 (2048×220)</option>
+            <option value="4">4× 超清 (4096×440)</option>
+          </select>
+        </label>
+      </div>
+      <div class="row-2" style="margin-bottom:10px">
+        <label class="field check-inline" style="padding-top:0"><input id="profKeepWeapons" type="checkbox" checked /><span data-i18n="keepWeapOpt">换迷彩时保留侧视原枪械细节（关闭则随工坊枪械配色重绘）</span></label>
       </div>
 
       <div class="slot-grid" id="profileSlotGrid"></div>
 
-      <h3 style="margin-top:14px" data-i18n="profPreview">成品 16 格预览 (1024×110)</h3>
+      <h3 style="margin-top:14px"><span data-i18n="profPreview">成品 16 格预览</span> <span id="profDimLabel" class="muted">(1024×110)</span></h3>
       <div class="sheet-wrap"><canvas id="profileCanvas"></canvas></div>
     </div>
   </main>

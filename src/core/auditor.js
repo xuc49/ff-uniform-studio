@@ -17,10 +17,12 @@ function fnv1aHash(bytes) {
 export function detectSpriteKind(w, h) {
   if (w % 1024 === 0 && h % 110 === 0 && w / 1024 === h / 110) return { kind: 'profile_new', cols: 16, rows: 1, scale: w / 1024 };
   if (w === 1024 && h === 220) return { kind: 'profile_legacy', cols: 16, rows: 2, scale: 1 };
+  if (w % 448 === 0 && h % 110 === 0 && w / 448 === h / 110) return { kind: 'profile_inside_vehicle', cols: 7, rows: 1, scale: w / 448 };
   if (w % 384 === 0 && h % 320 === 0 && w / 384 === h / 320) return { kind: 'game_new', cols: 6, rows: 5, scale: w / 384 };
   if (w === 384 && h === 768) return { kind: 'game_legacy', cols: 6, rows: 12, scale: 1 };
   if (w === 700 && h === 100) return { kind: 'ranks', cols: 0, rows: 0, scale: 1 };
-  if (w === 64 && h === 110) return { kind: 'profile_single', cols: 1, rows: 1, scale: 1 };
+  if (w % 64 === 0 && h % 110 === 0 && w / 64 === h / 110) return { kind: 'profile_single', cols: 1, rows: 1, scale: w / 64 };
+  if (w === 68 && h === 110) return { kind: 'profile_single', cols: 1, rows: 1, scale: 1 };
   return { kind: 'unknown', cols: 0, rows: 0, scale: 1 };
 }
 
@@ -222,7 +224,7 @@ export function auditModReferences(txtEntries, pngPaths) {
       continue;
     }
     const sub = folders.get(expectedFolder);
-    const hasProf = [...sub].some((f) => f.startsWith(`uniform_profile_${code}`));
+    const hasProf = sub.has(`uniform_profile_${code}.png`);
     const hasNone = sub.has(`uniform_game_${code}_WEAPON_NONE.png`);
     const hasRifle = sub.has(`uniform_game_${code}_WEAPON_RIFLE.png`);
     if (!hasProf) issues.push({ level: 'error', code: 'MISSING_PROFILE', msg: `${expectedFolder}/ 缺少 uniform_profile_${code}.png` });

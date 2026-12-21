@@ -6,22 +6,22 @@
 import { clamp } from './color.js';
 
 export const PROFILE_SLOTS = [
-  { idx: 0,  key: 'NONE',          zh: '0 空手 (必需)',        en: '0 Unarmed (Required)',  fallback: [] },
-  { idx: 1,  key: 'PISTOL',        zh: '1 手枪/指挥',          en: '1 Pistol / Officer',    fallback: [0] },
-  { idx: 2,  key: 'RIFLE',         zh: '2 主力步枪 (必需)',    en: '2 Main Rifle (Req)',    fallback: [0] },
-  { idx: 3,  key: 'CARBINE',       zh: '3 卡宾/半自动',        en: '3 Carbine / Semi',      fallback: [2, 0] },
-  { idx: 4,  key: 'SMG',           zh: '4 冲锋枪/短突',        en: '4 SMG / Carbine',       fallback: [2, 0] },
-  { idx: 5,  key: 'AT_RIFLE',      zh: '5 反坦克枪',           en: '5 AT Rifle',            fallback: [11, 2, 0] },
-  { idx: 6,  key: 'SNIPER',        zh: '6 狙击/长步枪',        en: '6 Sniper / Marksman',   fallback: [2, 0] },
-  { idx: 7,  key: 'SCOPED',        zh: '7 瞄具步枪',           en: '7 Scoped Rifle',        fallback: [6, 2, 0] },
-  { idx: 8,  key: 'LMG',           zh: '8 轻机枪',             en: '8 Light Machine Gun',   fallback: [2, 0] },
-  { idx: 9,  key: 'AUTO_RIFLE',    zh: '9 自动步枪/突击',      en: '9 Auto Rifle / SMG2',   fallback: [4, 2, 0] },
-  { idx: 10, key: 'FLAMETHROWER',  zh: '10 喷火器',            en: '10 Flamethrower',       fallback: [4, 0] },
-  { idx: 11, key: 'RPG',           zh: '11 火箭筒/反坦克',     en: '11 RPG / AT Launcher',  fallback: [2, 0] },
-  { idx: 12, key: 'DISPOSABLE_AT', zh: '12 一次性反坦克',      en: '12 Disposable AT',      fallback: [11, 2, 0] },
-  { idx: 13, key: 'EXTRA_1',       zh: '13 预留空位',          en: '13 Reserved',           fallback: [] },
-  { idx: 14, key: 'EXTRA_2',       zh: '14 预留空位',          en: '14 Reserved',           fallback: [] },
-  { idx: 15, key: 'CREW',          zh: '15 载具/炮组乘员',     en: '15 Vehicle/Gun Crew',   fallback: [0, 1] },
+  { idx: 0,  key: 'NONE',          zh: '0 空手 (必需)',          en: '0 Unarmed (Required)',      fallback: [],         heightRatio: 1.0 },
+  { idx: 1,  key: 'PISTOL',        zh: '1 手枪/指挥',            en: '1 Pistol / Officer',        fallback: [0],        heightRatio: 1.0 },
+  { idx: 2,  key: 'RIFLE',         zh: '2 栓动/主力步枪 (必需)', en: '2 Bolt / Main Rifle (Req)', fallback: [0],        heightRatio: 1.0 },
+  { idx: 3,  key: 'SEMI_RIFLE',    zh: '3 半自动步枪',           en: '3 Semi-Auto Rifle',         fallback: [2, 0],     heightRatio: 1.0 },
+  { idx: 4,  key: 'AUTO_RIFLE',    zh: '4 自动/突击步枪',        en: '4 Assault / Auto Rifle',    fallback: [3, 2, 0],  heightRatio: 1.0 },
+  { idx: 5,  key: 'AT_RIFLE',      zh: '5 反坦克枪',             en: '5 AT Rifle',                fallback: [11, 2, 0], heightRatio: 1.0 },
+  { idx: 6,  key: 'CARBINE',       zh: '6 卡宾枪',               en: '6 Carbine',                 fallback: [2, 0],     heightRatio: 1.0 },
+  { idx: 7,  key: 'SHOTGUN',       zh: '7 霰弹枪',               en: '7 Shotgun',                 fallback: [6, 2, 0],  heightRatio: 1.0 },
+  { idx: 8,  key: 'LMG',           zh: '8 轻机枪',               en: '8 Light Machine Gun',       fallback: [2, 0],     heightRatio: 1.0 },
+  { idx: 9,  key: 'SMG',           zh: '9 冲锋枪 SMG',           en: '9 SMG',                     fallback: [4, 2, 0],  heightRatio: 1.0 },
+  { idx: 10, key: 'FLAMETHROWER',  zh: '10 喷火器',              en: '10 Flamethrower',           fallback: [9, 4, 0],  heightRatio: 1.0 },
+  { idx: 11, key: 'RPG',           zh: '11 火箭筒/反坦克',       en: '11 RPG / AT Launcher',      fallback: [2, 0],     heightRatio: 1.0 },
+  { idx: 12, key: 'DISPOSABLE_AT', zh: '12 一次性反坦克 (跪姿)', en: '12 Disposable AT (Kneel)',  fallback: [11, 2, 0], heightRatio: 0.73 },
+  { idx: 13, key: 'EXTRA_1',       zh: '13 预留空位',            en: '13 Reserved',               fallback: [],         heightRatio: 1.0 },
+  { idx: 14, key: 'EXTRA_2',       zh: '14 预留空位',            en: '14 Reserved',               fallback: [],         heightRatio: 1.0 },
+  { idx: 15, key: 'CREW',          zh: '15 载具/炮组乘员 (坐姿)', en: '15 Vehicle/Gun Crew (Sit)', fallback: [0, 1],     heightRatio: 0.85 },
 ];
 
 /**
@@ -198,7 +198,8 @@ export function fitFrameToSlot(rawImg, opts = {}) {
   const scale = opts.scale || 1;
   const slotW = 64 * scale;
   const slotH = 110 * scale;
-  const targetH = Math.round((opts.targetHeight ?? 99) * scale);
+  const heightRatio = opts.heightRatio ?? 1.0;
+  const targetH = Math.round((opts.targetHeight ?? 99) * heightRatio * scale);
   const footY = Math.round((opts.footY ?? 107) * scale);
   const defringe = opts.defringe ?? true;
 
@@ -280,14 +281,16 @@ export function packProfileStrip(slotImages, opts = {}) {
   const H = slotH;
   const out = new Uint8Array(W * H * 4);
   const autoFill = opts.autoFill ?? true;
+  const postureScale = opts.postureScale ?? true;
 
-  // Normalize provided slots first
+  // Normalize provided slots first (respecting kneeling Col 12 & seated Col 15 ratios when postureScale=true)
   const fitted = new Map();
   for (const [k, img] of Object.entries(slotImages || {})) {
     if (!img) continue;
     const idx = Number(k);
     if (idx >= 0 && idx < 16) {
-      fitted.set(idx, fitFrameToSlot(img, opts));
+      const hRatio = postureScale ? (PROFILE_SLOTS[idx]?.heightRatio ?? 1.0) : 1.0;
+      fitted.set(idx, fitFrameToSlot(img, { ...opts, heightRatio: hRatio }));
     }
   }
 

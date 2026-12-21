@@ -7,8 +7,8 @@ import { clamp, hexToRgb, rgbToHex, rgbToHsv } from './color.js';
 
 export const CAMO_PRESETS = {
   arid_digital: {
-    nameZh: '荒漠数码迷彩 (如巴军/干旱区)',
-    nameEn: 'Arid Digital / Desert Dapple',
+    nameZh: '荒漠干旱数码迷彩',
+    nameEn: 'Arid Desert Dapple',
     pattern: 'dapple',
     scale: 2.2,
     colors: ['#a68658', '#8a6c44', '#684b2d', '#62633a', '#42301e'],
@@ -19,8 +19,8 @@ export const CAMO_PRESETS = {
     skin: '#a2704c',
   },
   woodland_m81: {
-    nameZh: '林地四色迷彩 (M81 风格)',
-    nameEn: '4-Color Woodland (M81 Style)',
+    nameZh: '四色林地迷彩',
+    nameEn: '4-Color Woodland',
     pattern: 'dapple',
     scale: 2.7,
     colors: ['#5c6d42', '#465433', '#7a6544', '#4e3b27', '#262922'],
@@ -43,8 +43,8 @@ export const CAMO_PRESETS = {
     skin: '#b88668',
   },
   solid_olive: {
-    nameZh: '纯色橄榄军绿 (冷战常规)',
-    nameEn: 'Solid Olive Drab (Cold War)',
+    nameZh: '纯色橄榄军绿',
+    nameEn: 'Solid Olive Drab',
     pattern: 'solid',
     scale: 2.5,
     colors: ['#6b734b', '#626a44', '#58603d', '#737b52', '#525938'],
@@ -55,7 +55,7 @@ export const CAMO_PRESETS = {
     skin: '#b88668',
   },
   solid_khaki: {
-    nameZh: '纯色土黄/卡其 (苏军/干旱常规)',
+    nameZh: '纯色土黄/卡其',
     nameEn: 'Solid Khaki / Tan',
     pattern: 'solid',
     scale: 2.5,
@@ -67,8 +67,8 @@ export const CAMO_PRESETS = {
     skin: '#b88668',
   },
   berezka_leaf: {
-    nameZh: '白桦/花斑迷彩 (东欧伞兵)',
-    nameEn: 'Berezka / Pixelated Leaf',
+    nameZh: '浅叶斑点迷彩',
+    nameEn: 'Pixelated Leaf Pattern',
     pattern: 'digital',
     scale: 1.9,
     colors: ['#4f623c', '#5a6e45', '#c8c49a', '#3d4c2f', '#b5b084'],
@@ -79,8 +79,8 @@ export const CAMO_PRESETS = {
     skin: '#b88668',
   },
   flecktarn: {
-    nameZh: '五色斑点迷彩 (德斑风格)',
-    nameEn: '5-Color Flecktarn Style',
+    nameZh: '五色丛林斑点迷彩',
+    nameEn: '5-Color Forest Speckle',
     pattern: 'digital',
     scale: 1.7,
     colors: ['#566144', '#6b7752', '#7a5438', '#3c4530', '#272924'],
@@ -91,7 +91,7 @@ export const CAMO_PRESETS = {
     skin: '#be8e72',
   },
   urban_gray: {
-    nameZh: '城市灰蓝数码 (特战/巷战)',
+    nameZh: '城市灰蓝数码迷彩',
     nameEn: 'Urban Slate Digital',
     pattern: 'digital',
     scale: 1.8,

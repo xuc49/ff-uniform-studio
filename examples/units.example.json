@@ -2,6 +2,7 @@
   "outDir": "../dist",
   "defaultMode": "masked",
   "templateDir": "../local_templates/demo_cc0/masked",
+  "emitSquadXml": true,
   "units": [
     {
       "code": "arid_inf",

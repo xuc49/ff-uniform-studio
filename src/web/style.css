@@ -296,7 +296,39 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 12px 0; }
 }
 .slot-card.loaded { border-color: var(--accent); }
 .slot-card .slot-title { font-size: 11px; color: var(--text); font-weight: 600; }
-.slot-card .slot-actions { display: flex; gap: 4px; }
+.slot-card .slot-actions { display: flex; gap: 4px; flex-wrap: wrap; }
+
+.queue-box {
+  margin-top: 10px;
+  padding: 9px 10px;
+  background: #131921;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+}
+.queue-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.queue-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--card2);
+  border: 1px solid var(--accent);
+  border-radius: 99px;
+  padding: 3px 9px;
+  font-size: 11px;
+}
+.queue-chip button {
+  background: transparent;
+  border: 0;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 0 2px;
+}
+.queue-chip button:hover { color: var(--danger); }
 
 .audit-summary {
   display: flex;

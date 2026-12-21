@@ -17,6 +17,8 @@ fs.mkdirSync(flatDir, { recursive: true });
 
 writePng(path.join(maskedDir, 'base_gray.png'), demo.baseGray);
 writePng(path.join(maskedDir, 'mask_id.png'), demo.maskId);
+writePng(path.join(maskedDir, 'profile_gray.png'), demo.profileBaseGray);
+writePng(path.join(maskedDir, 'profile_mask.png'), demo.profileMaskId);
 for (const [wt, layer] of Object.entries(demo.weaponLayers)) {
   writePng(path.join(maskedDir, 'weapons', `WEAPON_${wt}_gray.png`), layer.grayImg);
   writePng(path.join(maskedDir, 'weapons', `WEAPON_${wt}_mask.png`), layer.maskImg);
@@ -24,5 +26,6 @@ for (const [wt, layer] of Object.entries(demo.weaponLayers)) {
 for (const [wt, img] of Object.entries(demo.flatSheets)) {
   writePng(path.join(flatDir, `WEAPON_${wt}.png`), img);
 }
+writePng(path.join(flatDir, 'uniform_profile.png'), demo.profileFlat);
 
 console.log(`Generated CC0 demo template (scale=${scale}x, ${demo.baseGray.width}x${demo.baseGray.height}) in:\n  ${outDir}`);

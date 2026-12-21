@@ -8,32 +8,32 @@ import { createCamoSampler } from './camo.js';
 
 export const WEAPON_STYLES = {
   metal_black: {
-    nameZh: '现代哑光纯黑/枪灰 (如 MG3 / M16)',
-    nameEn: 'Matte Black / Gunmetal (MG3 / M16)',
+    nameZh: '哑光纯黑/枪灰',
+    nameEn: 'Matte Black / Gunmetal',
     metal: '#2c3035',
     furniture: '#262a2e',
   },
   g3_olive: {
-    nameZh: '橄榄绿护木 + 枪铁 (如 G3A3 / AUG)',
-    nameEn: 'Olive Green Furniture + Gunmetal (G3)',
+    nameZh: '橄榄绿护木 + 枪铁',
+    nameEn: 'Olive Polymer + Gunmetal',
     metal: '#2c3035',
     furniture: '#525c34',
   },
   ak_wood: {
-    nameZh: '红棕木托 + 暗钢 (如 AK / 56式)',
-    nameEn: 'Reddish Wood + Dark Steel (AK / Type 56)',
+    nameZh: '红棕木托 + 暗钢',
+    nameEn: 'Reddish Wood + Dark Steel',
     metal: '#2c2f34',
     furniture: '#8c4b26',
   },
   tan_fde: {
-    nameZh: '沙色/FDE 战术护木 + 暗钢',
-    nameEn: 'Flat Dark Earth (FDE) + Gunmetal',
+    nameZh: '沙色战术护木 + 暗钢',
+    nameEn: 'Flat Dark Earth + Gunmetal',
     metal: '#2d3034',
     furniture: '#8e7b56',
   },
   rpg_olive: {
-    nameZh: '军绿发射筒 + 木质护热板 (如 RPG-7)',
-    nameEn: 'Olive Launcher + Wood Shield (RPG-7)',
+    nameZh: '军绿发射筒 + 木质护热板',
+    nameEn: 'Olive Launcher + Wood Shield',
     metal: '#485235',
     furniture: '#7d4c2a',
   },
@@ -106,6 +106,8 @@ export function computeCellCentroids(img, cols = 6, rows = 5) {
  */
 function shadeZone({ zone, lum, medLum, origR, origG, origB, lx, ly, camoSample, palette }) {
   const scaleFactor = palette.scaleFactor || 1;
+  const gamma = palette.shadingGamma ?? 0.88;
+  const shadowFloor = palette.shadowFloor ?? 0.45;
   switch (zone) {
     case 'blood': {
       // If Mode B grayscale blood (low saturation), tint crimson; if Mode A already crimson, keep untouched!
@@ -115,7 +117,7 @@ function shadeZone({ zone, lum, medLum, origR, origG, origB, lx, ly, camoSample,
       return [clamp(185 * bRel), clamp(18 * bRel), clamp(16 * bRel)];
     }
     case 'boots': {
-      const k = clamp(lum / Math.max(0.18, medLum * 0.65), 0.35, 1.35);
+      const k = clamp(lum / Math.max(0.16, medLum * 0.65), 0.38, 1.35);
       return [
         clamp(palette.boots[0] * k),
         clamp(palette.boots[1] * k),
@@ -123,7 +125,7 @@ function shadeZone({ zone, lum, medLum, origR, origG, origB, lx, ly, camoSample,
       ];
     }
     case 'skin': {
-      const sRel = clamp(lum / 0.56, 0.52, 1.28);
+      const sRel = clamp(lum / 0.54, 0.56, 1.26);
       return [
         clamp(palette.skin[0] * sRel),
         clamp(palette.skin[1] * sRel),
@@ -131,7 +133,7 @@ function shadeZone({ zone, lum, medLum, origR, origG, origB, lx, ly, camoSample,
       ];
     }
     case 'webbing': {
-      const wRel = clamp(lum / Math.max(0.22, medLum * 0.78), 0.58, 1.30);
+      const wRel = clamp(lum / Math.max(0.20, medLum * 0.78), 0.58, 1.30);
       return [
         clamp(palette.webbing[0] * wRel),
         clamp(palette.webbing[1] * wRel),
@@ -139,7 +141,7 @@ function shadeZone({ zone, lum, medLum, origR, origG, origB, lx, ly, camoSample,
       ];
     }
     case 'patch': {
-      const pRel = clamp(lum / Math.max(0.28, medLum), 0.60, 1.25);
+      const pRel = clamp(lum / Math.max(0.24, medLum), 0.60, 1.25);
       return [
         clamp(palette.patch[0] * pRel),
         clamp(palette.patch[1] * pRel),
@@ -164,25 +166,26 @@ function shadeZone({ zone, lum, medLum, origR, origG, origB, lx, ly, camoSample,
     }
     case 'helmet': {
       const camo = camoSample(lx / scaleFactor, ly / scaleFactor, true);
-      const lRel = clamp(Math.pow(lum / Math.max(medLum, 0.22), 0.88), 0.45, 1.38);
+      const lRel = clamp(Math.pow(lum / Math.max(medLum, 0.14), gamma), shadowFloor, 1.38);
       return [clamp(camo[0] * lRel), clamp(camo[1] * lRel), clamp(camo[2] * lRel)];
     }
     case 'pants': {
       const base = palette.pantsColor || camoSample(lx / scaleFactor, ly / scaleFactor, false);
-      const lRel = clamp(Math.pow(lum / Math.max(medLum, 0.22), 0.88), 0.45, 1.36);
+      const lRel = clamp(Math.pow(lum / Math.max(medLum, 0.14), gamma), shadowFloor, 1.36);
       return [clamp(base[0] * lRel), clamp(base[1] * lRel), clamp(base[2] * lRel)];
     }
     case 'cloth':
     default: {
       const camo = camoSample(lx / scaleFactor, ly / scaleFactor, false);
-      const lRel = clamp(Math.pow(lum / Math.max(medLum, 0.22), 0.88), 0.45, 1.36);
+      const lRel = clamp(Math.pow(lum / Math.max(medLum, 0.14), gamma), shadowFloor, 1.36);
       return [clamp(camo[0] * lRel), clamp(camo[1] * lRel), clamp(camo[2] * lRel)];
     }
   }
 }
 
-function buildPalette(cfg = {}, scaleFactor = 1) {
+function buildPalette(cfg = {}, scaleFactor = 1, isFlat = false) {
   const wStyle = WEAPON_STYLES[cfg.weaponStyle] || WEAPON_STYLES.metal_black;
+  const flatContrast = clamp(cfg.flatContrast ?? 0.72, 0.35, 1.15);
   return {
     webbing: hexToRgb(cfg.webbing || '#6e6040'),
     boots: hexToRgb(cfg.boots || '#242528'),
@@ -192,6 +195,8 @@ function buildPalette(cfg = {}, scaleFactor = 1) {
     weaponMetal: hexToRgb(cfg.weaponMetal || wStyle.metal),
     weaponFurniture: hexToRgb(cfg.weaponFurniture || wStyle.furniture),
     scaleFactor,
+    shadingGamma: isFlat ? flatContrast : 0.88,
+    shadowFloor: isFlat ? clamp(0.68 - flatContrast * 0.25, 0.40, 0.62) : 0.45,
   };
 }
 
@@ -289,7 +294,8 @@ function compositeMaskedOverlay({ overlay, dest, w, h, cols, rows, cents, camoSa
 function classifyFlatPixel(r, g, b, a, isWeaponDiff, row, opts = {}) {
   if (a === 0) return 'empty';
   const [h, s, v] = rgbToHsv(r, g, b);
-  const bootThresh = opts.bootThresh ?? 0.205;
+  const effBootThresh = opts.effBootThresh ?? opts.bootThresh ?? 0.205;
+  const effWebMax = opts.effWebMax ?? 0.29;
 
   // 1. Blood (Row 0 death splatters)
   if (row === 0 && (h < 20 || h > 335) && s > 0.36 && r > 32 && r - g > 14) {
@@ -297,7 +303,7 @@ function classifyFlatPixel(r, g, b, a, isWeaponDiff, row, opts = {}) {
   }
   // 2. Weapon diff pixels (diffed against WEAPON_NONE)
   if (isWeaponDiff) {
-    if (h >= 7 && h <= 30 && s >= 0.22 && v >= 0.38 && r - b >= 20 && r - g >= 12) return 'skin';
+    if (h >= 5 && h <= 31 && s >= 0.16 && v >= 0.27 && r - b >= 12 && r - g >= 7) return 'skin';
     if (h >= 12 && h <= 42 && s >= 0.28 && v >= 0.16 && v <= 0.62) return 'weapon_furniture';
     if (v < 0.45 && s < 0.26) {
       // Mid-luminance parts on rifle body can map to furniture if requested
@@ -308,16 +314,18 @@ function classifyFlatPixel(r, g, b, a, isWeaponDiff, row, opts = {}) {
     if (s < 0.34 && v >= 0.22) return 'cloth';
     return 'weapon_metal';
   }
-  // 3. Skin
-  if (h >= 6 && h <= 32 && s >= 0.21 && v >= 0.38 && r - b >= 18 && r - g >= 10) {
+  // 3. Skin (expanded shadow tolerance for Row 1 supine faces & hands while strictly excluding h>31 khaki)
+  const skinMinS = row === 1 ? 0.13 : 0.16;
+  const skinMinV = row === 1 ? 0.24 : 0.28;
+  if (h >= 5 && h <= 31 && s >= skinMinS && v >= skinMinV && r - b >= 12 && r - g >= 7) {
     return 'skin';
   }
-  // 4. Black boots / deep outlines
-  if (v < bootThresh && s < 0.35) {
+  // 4. Black boots / deep outlines (adaptive to dark templates + torso-fold protection!)
+  if (v < effBootThresh && s < 0.35 && !(opts.inTorsoCore && v > 0.08)) {
     return 'boots';
   }
-  // 5. Webbing / straps / dark pouches (slightly darker/warmer)
-  if (v >= bootThresh && v < 0.29 && s >= 0.14 && s < 0.48 && h >= 22 && h <= 65) {
+  // 5. Webbing / straps / dark pouches (adaptive to cell median luminance)
+  if (v >= effBootThresh && v < effWebMax && s >= 0.14 && s < 0.48 && h >= 22 && h <= 65) {
     return 'webbing';
   }
   return 'cloth';
@@ -346,8 +354,9 @@ export function redressFlat({ targetImg, noneImg, isUnarmed = false, helmetMask 
   const refImg = noneImg || targetImg;
   const cents = computeCellCentroids(refImg, cols, rows);
   const camoSample = createCamoSampler(camo);
-  const palette = buildPalette(cfg, scaleFactor);
+  const palette = buildPalette(cfg, scaleFactor, true);
   const flatOpts = cfg.flatOptions || {};
+  const baseBootThresh = flatOpts.bootThresh ?? 0.205;
 
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
@@ -374,6 +383,28 @@ export function redressFlat({ targetImg, noneImg, isUnarmed = false, helmetMask 
         }
       }
 
+      // First pass: estimate raw body HSV-V median & lowest opaque Y (feet position)
+      const bodyVs = [];
+      let cellMaxY = 0;
+      for (let dy = 0; dy < cellH; dy++) {
+        for (let dx = 0; dx < cellW; dx++) {
+          const idx = ((r * cellH + dy) * w + (c * cellW + dx)) * 4;
+          if (targetImg.data[idx + 3] > 80 && dy > cellMaxY) cellMaxY = dy;
+          if (wMask[dy * cellW + dx] === 1) continue;
+          if (targetImg.data[idx + 3] < 180) continue;
+          const R = targetImg.data[idx], G = targetImg.data[idx + 1], B = targetImg.data[idx + 2];
+          const [hh, ss, vv] = rgbToHsv(R, G, B);
+          if (r === 0 && (hh < 20 || hh > 335) && ss > 0.36 && R - G > 14) continue;
+          bodyVs.push(vv);
+        }
+      }
+      bodyVs.sort((a, b) => a - b);
+      const cellMedV = bodyVs.length ? bodyVs[bodyVs.length >> 1] : 0.36;
+      const bootRatio = r === 4 ? 0.46 : 0.52;
+      const effBootThresh = Math.min(baseBootThresh, Math.max(0.075, cellMedV * bootRatio));
+      const effWebMax = Math.min(0.28, Math.max(effBootThresh + 0.03, cellMedV * 0.74));
+      const cellFlatOpts = { ...flatOpts, effBootThresh, effWebMax };
+
       // Per-cell median cloth luminance
       const clothLums = [];
       for (let dy = 0; dy < cellH; dy++) {
@@ -381,6 +412,7 @@ export function redressFlat({ targetImg, noneImg, isUnarmed = false, helmetMask 
           const idx = ((r * cellH + dy) * w + (c * cellW + dx)) * 4;
           const a = targetImg.data[idx + 3];
           if (a < 180) continue;
+          const inTorsoCore = r < 4 && dy < cellMaxY - 5.5 * scaleFactor;
           const zone = classifyFlatPixel(
             targetImg.data[idx],
             targetImg.data[idx + 1],
@@ -388,7 +420,7 @@ export function redressFlat({ targetImg, noneImg, isUnarmed = false, helmetMask 
             a,
             wMask[dy * cellW + dx] === 1,
             r,
-            flatOpts
+            { ...cellFlatOpts, inTorsoCore }
           );
           if (zone === 'cloth') {
             clothLums.push(luminance(targetImg.data[idx], targetImg.data[idx + 1], targetImg.data[idx + 2]));
@@ -396,7 +428,7 @@ export function redressFlat({ targetImg, noneImg, isUnarmed = false, helmetMask 
         }
       }
       clothLums.sort((a, b) => a - b);
-      const medLum = clothLums.length ? clothLums[clothLums.length >> 1] : 0.36;
+      const medLum = clothLums.length ? clothLums[clothLums.length >> 1] : Math.max(0.16, cellMedV * 0.85);
 
       for (let dy = 0; dy < cellH; dy++) {
         for (let dx = 0; dx < cellW; dx++) {
@@ -408,7 +440,8 @@ export function redressFlat({ targetImg, noneImg, isUnarmed = false, helmetMask 
           if (A === 0) continue;
 
           const isW = wMask[dy * cellW + dx] === 1;
-          let zone = classifyFlatPixel(R, G, B, A, isW, r, flatOpts);
+          const inTorsoCore = r < 4 && dy < cellMaxY - 5.5 * scaleFactor;
+          let zone = classifyFlatPixel(R, G, B, A, isW, r, { ...cellFlatOpts, inTorsoCore });
           const lx = dx - cx;
           const ly = dy - cy;
           // Helmet detection across ALL 5 rows (explicit optional helmetMask OR adaptive head anchor)
@@ -576,5 +609,272 @@ export function redressMasked({ baseGray, maskId, headgearLayer = null, weaponLa
     renderLayer(weaponLayer.grayImg, weaponLayer.maskImg || null, out, true);
   }
 
+  return { width: w, height: h, data: out };
+}
+
+function detectProfileGrid(w, h) {
+  if (w === 1024 && h === 220) return { cols: 16, rows: 2 };
+  if (w % 16 === 0 && Math.abs((w / 16) / (h / 110) - 64) < 1) return { cols: 16, rows: 1 };
+  if (w % 7 === 0 && Math.abs((w / 7) / (h / 110) - 64) < 1) return { cols: 7, rows: 1 };
+  return { cols: 1, rows: 1 };
+}
+
+/**
+ * PIPELINE B (SIDE-PROFILE): Lossless Color-ID redress for 16-slot (1024x110 / 2x / 4x),
+ * 7-slot inside_vehicle (448x110), or 1-slot (64x110) side-profile templates!
+ */
+export function redressProfileMasked({ baseGray, maskId, camo = {}, ...cfg }) {
+  const w = baseGray.width;
+  const h = baseGray.height;
+  if (maskId.width !== w || maskId.height !== h) {
+    throw new Error(`profile mask_id (${maskId.width}x${maskId.height}) must match profile base_gray (${w}x${h})`);
+  }
+  const { cols, rows } = detectProfileGrid(w, h);
+  const cellW = Math.floor(w / cols);
+  const cellH = Math.floor(h / rows);
+  const scaleFactor = (cellH / 110) * 1.45; // side-view blotch scale matched visually to top-down
+
+  const out = new Uint8Array(w * h * 4);
+  const cents = computeCellCentroids(baseGray, cols, rows);
+  const camoSample = createCamoSampler(camo);
+  const palette = buildPalette(cfg, scaleFactor, false);
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const [cx, cy] = cents[r * cols + c];
+      const lums = [];
+      for (let dy = 0; dy < cellH; dy++) {
+        for (let dx = 0; dx < cellW; dx++) {
+          const idx = ((r * cellH + dy) * w + (c * cellW + dx)) * 4;
+          if (baseGray.data[idx + 3] < 180) continue;
+          const z = classifyMaskIdPixel(maskId.data[idx], maskId.data[idx + 1], maskId.data[idx + 2], maskId.data[idx + 3]);
+          if (z === 'cloth' || z === 'pants') {
+            lums.push(luminance(baseGray.data[idx], baseGray.data[idx + 1], baseGray.data[idx + 2]));
+          }
+        }
+      }
+      lums.sort((a, b) => a - b);
+      const medLum = lums.length ? lums[lums.length >> 1] : 0.50;
+
+      for (let dy = 0; dy < cellH; dy++) {
+        for (let dx = 0; dx < cellW; dx++) {
+          const idx = ((r * cellH + dy) * w + (c * cellW + dx)) * 4;
+          const A = baseGray.data[idx + 3];
+          if (A === 0) continue;
+          const R = baseGray.data[idx], G = baseGray.data[idx + 1], B = baseGray.data[idx + 2];
+          const lum = luminance(R, G, B);
+          const zone = classifyMaskIdPixel(maskId.data[idx], maskId.data[idx + 1], maskId.data[idx + 2], maskId.data[idx + 3]);
+          const [nr, ng, nb] = shadeZone({
+            zone,
+            lum,
+            medLum,
+            origR: R,
+            origG: G,
+            origB: B,
+            lx: dx - cx,
+            ly: dy - cy,
+            camoSample,
+            palette,
+          });
+          out[idx] = nr | 0;
+          out[idx + 1] = ng | 0;
+          out[idx + 2] = nb | 0;
+          out[idx + 3] = A;
+        }
+      }
+    }
+  }
+  return { width: w, height: h, data: out };
+}
+
+/**
+ * PIPELINE A (SIDE-PROFILE): Automatic camo, jacket/pants split, helmet, webbing, skin & boot redress
+ * for ANY existing flat 16-slot uniform_profile.png (1024x110 / 2x / 4x / 1024x220 / 64x110)!
+ * Uses Col-0 surgical pose diff (when available) + anatomical & HSV segmentation.
+ */
+export function redressProfileFlat({ profileImg, camo = {}, keepWeapons = true, ...cfg }) {
+  const w = profileImg.width;
+  const h = profileImg.height;
+  const { cols, rows } = detectProfileGrid(w, h);
+  const cellW = Math.floor(w / cols);
+  const cellH = Math.floor(h / rows);
+  const pixScale = cellH / 110;
+  const camoScaleFactor = pixScale * 1.45;
+
+  const out = new Uint8Array(profileImg.data.length);
+  const cents = computeCellCentroids(profileImg, cols, rows);
+  const camoSample = createCamoSampler(camo);
+  const palette = buildPalette(cfg, camoScaleFactor, true);
+
+  // Measure Col 0 (WEAPON_NONE) bounding box for surgical weapon diff on standing slots 1..11
+  let col0MinY = cellH, col0MaxY = -1, col0Vis = 0;
+  if (cols === 16) {
+    for (let dy = 0; dy < cellH; dy++) {
+      for (let dx = 0; dx < cellW; dx++) {
+        if (profileImg.data[(dy * w + dx) * 4 + 3] > 24) {
+          col0Vis++;
+          if (dy < col0MinY) col0MinY = dy;
+          if (dy > col0MaxY) col0MaxY = dy;
+        }
+      }
+    }
+  }
+  const col0Bh = col0MaxY >= col0MinY ? col0MaxY - col0MinY + 1 : 0;
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      let minX = cellW, maxX = -1, minY = cellH, maxY = -1, vis = 0;
+      for (let dy = 0; dy < cellH; dy++) {
+        for (let dx = 0; dx < cellW; dx++) {
+          const a = profileImg.data[((r * cellH + dy) * w + (c * cellW + dx)) * 4 + 3];
+          if (a > 24) {
+            vis++;
+            if (dx < minX) minX = dx;
+            if (dx > maxX) maxX = dx;
+            if (dy < minY) minY = dy;
+            if (dy > maxY) maxY = dy;
+          }
+        }
+      }
+      if (vis < 20) continue;
+      const bh = maxY - minY + 1;
+      const [cx, cy] = cents[r * cols + c];
+      const canDiffCol0 = cols === 16 && r === 0 && c >= 1 && c <= 11 && col0Vis >= 40 && Math.abs(bh - col0Bh) <= 9 * pixScale;
+
+      // Estimate head horizontal center in upper 20% (ignoring thin vertical rifle barrels)
+      let hxSum = 0, hxCnt = 0;
+      for (let dy = minY; dy <= Math.min(maxY, Math.round(minY + bh * 0.20)); dy++) {
+        for (let dx = minX; dx <= maxX; dx++) {
+          if (Math.abs(dx - cx) > 16 * pixScale) continue;
+          const idx = ((r * cellH + dy) * w + (c * cellW + dx)) * 4;
+          if (profileImg.data[idx + 3] > 140) { hxSum += dx; hxCnt++; }
+        }
+      }
+      const headCx = hxCnt ? hxSum / hxCnt : cx;
+
+      // Weapon mask + body median luminance pass
+      const wMask = new Uint8Array(cellW * cellH);
+      const bodyVs = [];
+      for (let dy = 0; dy < cellH; dy++) {
+        for (let dx = 0; dx < cellW; dx++) {
+          const idx = ((r * cellH + dy) * w + (c * cellW + dx)) * 4;
+          const A = profileImg.data[idx + 3];
+          if (A === 0) continue;
+          const R = profileImg.data[idx], G = profileImg.data[idx + 1], B = profileImg.data[idx + 2];
+          const [hh, ss, vv] = rgbToHsv(R, G, B);
+          const relY = (dy - minY) / Math.max(1, bh);
+          const isSkinLike = hh >= 5 && hh <= 31 && ss >= 0.15 && vv >= 0.26 && R - B >= 12 && R - G >= 7 && relY < 0.68;
+          const inHeadDome = relY <= 0.22 && Math.abs(dx - headCx) <= 13 * pixScale;
+
+          let isWeap = false;
+          if (!isSkinLike && !(cols === 16 && r === 0 && c === 0)) {
+            // 1. Achromatic dark gunmetal / steel (barrels, receivers, RPG tubes, scopes, bipods)
+            const isGunmetal = ss < 0.135 && vv < 0.44 && relY > 0.12 && relY < 0.72 && !inHeadDome;
+            // 2. Rich reddish-brown wooden gunstocks (distinct from skin & olive/khaki cloth)
+            const isWoodStock = hh >= 13 && hh <= 34 && ss >= 0.35 && vv >= 0.15 && vv <= 0.54 && relY > 0.18 && relY < 0.65;
+            // 3. Protruding barrels/launchers sticking into Col-0 empty space outside body & head dome
+            let isProtrudingWeapon = false;
+            if (canDiffCol0 && !inHeadDome && relY < 0.56) {
+              const a0 = profileImg.data[(dy * w + dx) * 4 + 3];
+              if (A > 18 && a0 <= 14 && (dx > headCx + 11 * pixScale || dx < headCx - 13 * pixScale || relY < 0.16)) {
+                isProtrudingWeapon = true;
+              }
+            } else if (!canDiffCol0 && !inHeadDome && relY < 0.58) {
+              if (dx > cx + 14 * pixScale || dx < cx - 14 * pixScale) isProtrudingWeapon = true;
+            }
+            if (isGunmetal || isWoodStock || isProtrudingWeapon) isWeap = true;
+          }
+
+          if (isWeap) {
+            wMask[dy * cellW + dx] = 1;
+          } else if (A >= 160 && !isSkinLike && dy < maxY - bh * 0.15) {
+            bodyVs.push(vv);
+          }
+        }
+      }
+
+      bodyVs.sort((a, b) => a - b);
+      const colMedV = bodyVs.length ? bodyVs[bodyVs.length >> 1] : 0.36;
+      const effBootThresh = Math.min(0.20, Math.max(0.085, colMedV * 0.54));
+
+      // Cloth median luminance
+      const clothLums = [];
+      for (let dy = minY; dy <= maxY; dy++) {
+        for (let dx = minX; dx <= maxX; dx++) {
+          if (wMask[dy * cellW + dx]) continue;
+          const idx = ((r * cellH + dy) * w + (c * cellW + dx)) * 4;
+          if (profileImg.data[idx + 3] < 180) continue;
+          if (dy >= maxY - bh * 0.15) continue;
+          const R = profileImg.data[idx], G = profileImg.data[idx + 1], B = profileImg.data[idx + 2];
+          const [hh, ss, vv] = rgbToHsv(R, G, B);
+          if (hh >= 5 && hh <= 31 && ss >= 0.15 && vv >= 0.26 && R - B >= 12 && R - G >= 7) continue;
+          if (vv < effBootThresh) continue;
+          clothLums.push(luminance(R, G, B));
+        }
+      }
+      clothLums.sort((a, b) => a - b);
+      const medLum = clothLums.length ? clothLums[clothLums.length >> 1] : Math.max(0.18, colMedV * 0.85);
+
+      for (let dy = 0; dy < cellH; dy++) {
+        for (let dx = 0; dx < cellW; dx++) {
+          const idx = ((r * cellH + dy) * w + (c * cellW + dx)) * 4;
+          const A = profileImg.data[idx + 3];
+          if (A === 0) continue;
+          const R = profileImg.data[idx], G = profileImg.data[idx + 1], B = profileImg.data[idx + 2];
+
+          if (wMask[dy * cellW + dx] === 1) {
+            if (keepWeapons) {
+              out[idx] = R; out[idx + 1] = G; out[idx + 2] = B; out[idx + 3] = A;
+              continue;
+            }
+            const [hh, ss, vv] = rgbToHsv(R, G, B);
+            const wz = (hh >= 12 && hh <= 42 && ss >= 0.26 && vv >= 0.16 && vv <= 0.65) ? 'weapon_furniture' : 'weapon_metal';
+            const [nr, ng, nb] = shadeZone({
+              zone: wz,
+              lum: luminance(R, G, B),
+              medLum,
+              origR: R, origG: G, origB: B,
+              lx: dx - cx, ly: dy - cy,
+              camoSample, palette,
+            });
+            out[idx] = nr | 0; out[idx + 1] = ng | 0; out[idx + 2] = nb | 0; out[idx + 3] = A;
+            continue;
+          }
+
+          const [hh, ss, vv] = rgbToHsv(R, G, B);
+          const relY = (dy - minY) / Math.max(1, bh);
+          let zone = 'cloth';
+
+          if (hh >= 5 && hh <= 31 && ss >= 0.15 && vv >= 0.26 && R - B >= 12 && R - G >= 7 && relY < 0.68) {
+            zone = 'skin';
+          } else if (relY >= 0.855 || (relY >= 0.78 && vv < Math.max(0.22, colMedV * 0.66) && ss < 0.36)) {
+            zone = 'boots';
+          } else if (relY <= 0.175 && Math.abs(dx - headCx) <= 13 * pixScale) {
+            zone = 'helmet';
+          } else if (
+            (relY >= 0.39 && relY <= 0.52 && vv < colMedV * 0.84 && ss < 0.52) ||
+            (vv >= effBootThresh && vv < Math.min(0.29, colMedV * 0.76) && ss >= 0.14 && ss < 0.48 && hh >= 20 && hh <= 68 && relY < 0.58)
+          ) {
+            zone = 'webbing';
+          } else if (relY > 0.51) {
+            zone = 'pants';
+          }
+
+          const [nr, ng, nb] = shadeZone({
+            zone,
+            lum: luminance(R, G, B),
+            medLum,
+            origR: R, origG: G, origB: B,
+            lx: dx - cx, ly: dy - cy,
+            camoSample, palette,
+          });
+          out[idx] = nr | 0;
+          out[idx + 1] = ng | 0;
+          out[idx + 2] = nb | 0;
+          out[idx + 3] = A;
+        }
+      }
+    }
+  }
   return { width: w, height: h, data: out };
 }

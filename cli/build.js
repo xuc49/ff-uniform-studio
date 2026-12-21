@@ -7,10 +7,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { readPng, writePng } from './png-io.js';
 import { CAMO_PRESETS, SKIN_PRESETS, extractPaletteFromProfile } from '../src/core/camo.js';
-import { redressFlat, redressMasked } from '../src/core/redress.js';
+import { redressFlat, redressMasked, redressProfileFlat, redressProfileMasked } from '../src/core/redress.js';
 import { applyWeaponDiff } from '../src/core/weapon-diff.js';
 import { packProfileStrip } from '../src/core/profile-packer.js';
 import { auditBatch } from '../src/core/auditor.js';
+import { generateSquadXml } from '../src/core/squad-xml.js';
 
 const manifestPath = process.argv[2];
 if (!manifestPath) {
@@ -20,7 +21,11 @@ if (!manifestPath) {
 
 const manifestDir = path.dirname(path.resolve(manifestPath));
 const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-const outRoot = path.resolve(process.argv[3] || manifest.outDir || path.join(manifestDir, 'dist'));
+const outRoot = process.argv[3]
+  ? path.resolve(process.argv[3])
+  : manifest.outDir
+    ? path.resolve(manifestDir, manifest.outDir)
+    : path.join(manifestDir, 'dist');
 fs.mkdirSync(outRoot, { recursive: true });
 
 function resolvePath(p) {
@@ -188,7 +193,11 @@ for (const unit of manifest.units || []) {
     throw new Error(`Unknown mode: ${mode} (expected "masked" or "flat")`);
   }
 
-  // Optional: copy existing profile OR pack 16-slot profile from individual frames
+  // Optional: redress side-profile synchronously (Mode B / Mode A), copy, or pack 16-slot profile from individual frames
+  const autoProfGray = path.join(tplDir, 'profile_gray.png');
+  const autoProfMask = path.join(tplDir, 'profile_mask.png');
+  const autoProfFlat = path.join(tplDir, 'uniform_profile.png');
+
   if (unit.profileCopy) {
     const pImg = readPng(resolvePath(unit.profileCopy));
     const fileName = `uniform_profile_${code}.png`;
@@ -200,19 +209,84 @@ for (const unit of manifest.units || []) {
     for (const [slotIdx, fp] of Object.entries(unit.profileSlots)) {
       slotImgs[slotIdx] = readPng(resolvePath(fp));
     }
-    const packed = packProfileStrip(slotImgs, {
+    let packed = packProfileStrip(slotImgs, {
       scale: unit.profileScale || 1,
       targetHeight: unit.profileTargetHeight ?? 99,
       footY: unit.profileFootY ?? 107,
+      postureScale: unit.profilePostureScale ?? true,
       autoFill: unit.profileAutoFill ?? true,
       defringe: unit.profileDefringe ?? true,
       removeBg: unit.profileRemoveBg ?? true,
       bgTolerance: unit.profileBgTolerance ?? 36,
     });
+    if (unit.redressProfile) {
+      packed = redressProfileFlat({
+        profileImg: packed,
+        camo,
+        pantsColor,
+        skin,
+        webbing,
+        boots,
+        patch,
+        flatContrast: unit.flatContrast ?? 0.72,
+        keepWeapons: unit.keepProfileWeapons ?? true,
+      });
+    }
     const fileName = `uniform_profile_${code}.png`;
     writePng(path.join(unitOut, fileName), packed);
     allAuditEntries.push({ name: `uniform_${code}/${fileName}`, img: packed });
-    console.log(`  + ${fileName} (packed ${packed.width}x${packed.height}, slots=${Object.keys(packed.filledMap).length})`);
+    console.log(`  + ${fileName} (packed ${packed.width}x${packed.height})`);
+  } else if (unit.profileGray || (mode === 'masked' && unit.syncProfile !== false && fs.existsSync(autoProfGray) && fs.existsSync(autoProfMask))) {
+    const pGray = readPng(unit.profileGray ? resolvePath(unit.profileGray) : autoProfGray);
+    const pMask = readPng(unit.profileMask ? resolvePath(unit.profileMask) : autoProfMask);
+    const profOut = redressProfileMasked({
+      baseGray: pGray,
+      maskId: pMask,
+      camo,
+      pantsColor,
+      skin,
+      webbing,
+      boots,
+      patch,
+      weaponStyle: (unit.weapons || []).find((w) => (w.name || w) === 'RIFLE')?.style || 'g3_olive',
+    });
+    const fileName = `uniform_profile_${code}.png`;
+    writePng(path.join(unitOut, fileName), profOut);
+    allAuditEntries.push({ name: `uniform_${code}/${fileName}`, img: profOut });
+    console.log(`  + ${fileName} (synced masked profile ${profOut.width}x${profOut.height})`);
+  } else if (unit.profileFlat || (mode === 'flat' && unit.syncProfile !== false && fs.existsSync(autoProfFlat))) {
+    const pFlat = readPng(unit.profileFlat ? resolvePath(unit.profileFlat) : autoProfFlat);
+    const profOut = redressProfileFlat({
+      profileImg: pFlat,
+      camo,
+      pantsColor,
+      skin,
+      webbing,
+      boots,
+      patch,
+      flatContrast: unit.flatContrast ?? 0.72,
+      keepWeapons: unit.keepProfileWeapons ?? true,
+    });
+    const fileName = `uniform_profile_${code}.png`;
+    writePng(path.join(unitOut, fileName), profOut);
+    allAuditEntries.push({ name: `uniform_${code}/${fileName}`, img: profOut });
+    console.log(`  + ${fileName} (synced flat profile ${profOut.width}x${profOut.height})`);
+  }
+
+  if (unit.emitSquadXml || manifest.emitSquadXml) {
+    const infDir = path.join(outRoot, 'Data', 'Infantry');
+    fs.mkdirSync(infDir, { recursive: true });
+    const xmlName = `${code}-Infantry Section.txt`;
+    const xml = generateSquadXml({
+      code,
+      longName: unit.longName,
+      shortName: unit.shortName,
+      nationality: unit.nationality,
+      quality: unit.quality,
+      weapons: unit.weapons,
+    });
+    fs.writeFileSync(path.join(infDir, xmlName), xml, 'utf8');
+    console.log(`  + Data/Infantry/${xmlName}`);
   }
 }
 
