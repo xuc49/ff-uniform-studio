@@ -99,3 +99,10 @@ assert.ok(!checkRifles('_A').issues.some(i=>i.code==='MISSING_RIFLE'));
 for (const args of [[],['_A','_B'],['_A','']])
   assert.ok(checkRifles(...args).issues.some(i=>i.code==='MISSING_RIFLE'));
 console.log('Studio library, export plan, per-sheet edits, recipes and rifle coverage: OK');
+
+import { demoFiles } from '../src/core/original-demo.js';
+const sample = {code:'sample',credit:'Studio',terms:'CC0',weapons:['NONE','RIFLE'],profile:true};
+assert.deepEqual(demoFiles(sample),['uniform_game_sample_WEAPON_NONE.png',
+  'uniform_game_sample_WEAPON_RIFLE.png','uniform_profile_sample.png']);
+for (const invalid of [{terms:''},{credit:''},{code:'../x'},{weapons:['RIFLE']},{weapons:['NONE','NONE']}])
+  assert.throws(()=>demoFiles({...sample,...invalid}));

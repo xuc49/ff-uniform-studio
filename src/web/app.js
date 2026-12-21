@@ -1,3 +1,4 @@
+import { originalDemo, demoFiles } from '../core/original-demo.js';
 // FF-Uniform-Studio Interactive Web Application (Zero-dependency ES Module)
 import { bindEditor } from './editor.js';
 import { bindLibrary } from './library.js';
@@ -34,7 +35,7 @@ const I18N = {
     assetsHint: '仅含 uniform_ 目录，放入 Images/Uniforms/。',
     rights: '独立社区工具 · 图片在本机处理。代码采用 MIT 许可，标明 CC0 的示例可自由使用。导入素材的权利归原权利人，发布前请核对授权。',
     subtitle: '交战 (Firefight) 步兵一键换装与贴图生成工具',
-    loadDemo1x: '🔄 恢复示例小人',
+    loadDemo1x: '🔄 CC0 示例', loadOriginal: '载入原版步兵示例',
     loadDemo2x: '✨ 试玩 2× 高清示例',
     tabStudio: '1. 一键换装出包',
     tabProfile: '2. 拼 16 格侧视图',
@@ -136,7 +137,7 @@ const I18N = {
     assetsHint: 'Copy uniform_ folders into Images/Uniforms/.',
     rights: 'Independent community tool · Local image processing. MIT code and CC0 demo art. Check rights before sharing imported artwork.',
     subtitle: 'Easy One-Click Infantry Uniform Maker for Firefight',
-    loadDemo1x: '🔄 Reset Demo Soldier',
+    loadDemo1x: '🔄 CC0 demo', loadOriginal: 'Load original infantry demo',
     loadDemo2x: '✨ Try 2× HD Demo',
     tabStudio: '1. Uniform Maker',
     tabProfile: '2. Side Portraits',
@@ -954,6 +955,30 @@ function bindEvents() {
     refreshReview();
   });
 
+  if (originalDemo) {
+    const button = $('loadOriginal');
+    $('originalCredit').textContent = originalDemo.credit + ' · ' + originalDemo.terms;
+    $('originalDemoBox').hidden = false;
+    button.onclick = async () => {
+      const seq = ++projectSeq;
+      button.disabled = true;
+      try {
+        const files = await Promise.all(demoFiles(originalDemo).map(async name => {
+          const response = await fetch('./original/' + encodeURIComponent(name));
+          if (!response.ok) throw Error(name + ' · ' + response.status);
+          return new File([await response.blob()],name,{type:'image/png'});
+        }));
+        if (seq !== projectSeq) return;
+        if (await loadProject(files,originalDemo.code)) {
+          $('tplStatus').textContent += ' · ' + originalDemo.credit;
+          $('unitCode').value = originalDemo.code + '_demo';
+          refreshReview();
+        }
+      } catch (error) {
+        showToast('原版示例加载失败 / Demo unavailable · ' + error.message);
+      } finally { button.disabled = false; }
+    };
+  }
   $('btnLoadDemo1x').addEventListener('click', () => loadDemo(1));
   $('btnLoadDemo2x').addEventListener('click', () => loadDemo(2));
 

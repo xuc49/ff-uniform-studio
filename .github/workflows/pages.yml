@@ -38,6 +38,7 @@ jobs:
           cp index.html .nojekyll _site/
           cp src/core/*.js _site/src/core/
           cp src/web/*.js src/web/style.css _site/src/web/
+          node cli/stage-demo.js
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

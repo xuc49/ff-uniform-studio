@@ -14,7 +14,7 @@
       <span class="subtitle" data-i18n="subtitle">交战 (Firefight) 步兵一键换装与贴图生成工具</span>
     </div>
     <div class="top-actions">
-      <button id="btnLoadDemo1x" class="btn btn-ghost btn-sm" data-i18n="loadDemo1x">🔄 恢复示例小人</button>
+      <button id="btnLoadDemo1x" class="btn btn-ghost btn-sm" data-i18n="loadDemo1x">🔄 CC0 示例</button>
       <button id="btnLang" class="btn btn-ghost btn-sm">EN / 中</button>
     </div>
   </header>
@@ -30,6 +30,10 @@
 
   <!-- TAB 1: TOP-DOWN + SYNCED PROFILE STUDIO -->
   <main id="panel-studio" class="panel active">
+    <div id="originalDemoBox" class="card library" hidden>
+      <button class="btn btn-primary" id="loadOriginal" data-i18n="loadOriginal">载入原版步兵示例</button>
+      <p class="hint" id="originalCredit"></p>
+    </div>
     <details class="card library" id="library">
       <summary><b data-i18n="library">本地底模库 · 原版 / 社区制服</b> <span id="libCount" class="muted"></span></summary>
       <p class="hint" data-i18n="libraryHint">选取本机的 Images/Uniforms 目录，或多选已有权限的 PNG。带 WEAPON_NONE 的空手图可直接用来演示换装。选中后替换工坊当前素材，原文件保持不变。</p>
